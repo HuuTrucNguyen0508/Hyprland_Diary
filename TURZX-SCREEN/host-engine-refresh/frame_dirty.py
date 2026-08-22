@@ -93,12 +93,14 @@ def logical_dirty_key(
     speed: SpeedtestState | None,
     stats: DashboardStats,
     *,
+    view: str = "stats",
     now: datetime | None = None,
 ) -> tuple:
     """Fingerprint compared before render/USB send. Unchanged => skip both."""
     name, digest = palette_identity(palette)
     clock = (now or datetime.now()).strftime("%H:%M")
     return (
+        view,
         name,
         digest,
         speedtest_fingerprint(speed),

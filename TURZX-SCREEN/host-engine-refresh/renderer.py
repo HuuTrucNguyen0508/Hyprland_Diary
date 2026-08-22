@@ -9,6 +9,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 from speedtest_state import SpeedtestState
 from stats import DashboardStats, PICTURE_CARD_PATH, VolumeStats
+from term_capture import TermFrame, COLS as TERM_COLS, ROWS as TERM_ROWS
 from theme import Palette, fallback_palette
 
 WIDTH = 1280
@@ -148,6 +149,51 @@ class DashboardRenderer:
                 fill=p.disk,
                 anchor="mt",
             )
+
+        return image
+
+    def render_terminal(self, frame: TermFrame) -> Image.Image:
+        """Fullscreen colour terminal grid stretched to the panel."""
+        p = self.palette
+        image = Image.new("RGB", (WIDTH, HEIGHT), p.bg)
+        draw = ImageDraw.Draw(image)
+
+        if not frame.rows:
+            label = frame.label or "ambient"
+            draw.text(
+                (WIDTH // 2, HEIGHT // 2),
+                f"Starting {label}…",
+                font=self._fonts["value_sm"],
+                fill=p.muted,
+                anchor="mm",
+            )
+            return image
+
+        cols = frame.cols or TERM_COLS
+        grid_rows = frame.grid_rows or TERM_ROWS
+        cell_w = WIDTH // cols
+        cell_h = HEIGHT // grid_rows
+        font_size = max(6, min(cell_w - 1, cell_h - 2))
+        font = self._load_font("jetbrains-mono/JetBrainsMono-Regular.ttf", font_size)
+
+        for row_idx, row in enumerate(frame.rows[:grid_rows]):
+            y0 = row_idx * cell_h
+            y1 = y0 + cell_h
+            if y0 >= HEIGHT:
+                break
+            for col_idx, cell in enumerate(row[:cols]):
+                x0 = col_idx * cell_w
+                x1 = x0 + cell_w
+                if x0 >= WIDTH:
+                    break
+                bg = cell.bg
+                draw.rectangle((x0, y0, x1, y1), fill=bg)
+                if cell.ch == " ":
+                    continue
+                ch_w = font.getlength(cell.ch)
+                tx = x0 + max(0, (cell_w - ch_w) / 2)
+                ty = y0 + max(0, (cell_h - font_size) / 2) - 1
+                draw.text((tx, ty), cell.ch, font=font, fill=cell.fg)
 
         return image
 

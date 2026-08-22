@@ -18,6 +18,9 @@ from library.lcd.lcd_comm import Orientation  # noqa: E402
 from library.lcd.lcd_comm_turing_usb import LcdCommTuringUSB  # noqa: E402
 
 from frame_dirty import BusyTracker, logical_dirty_key  # noqa: E402
+from ambient_cycle import AmbientCycle  # noqa: E402
+from dashboard_peek import DashboardPeekWatcher  # noqa: E402
+from game_mode import GameModeWatcher  # noqa: E402
 from renderer import DashboardRenderer, HEIGHT, WIDTH  # noqa: E402
 from settings import SettingsWatcher  # noqa: E402
 from speedtest_state import SpeedtestWatcher  # noqa: E402
@@ -40,6 +43,10 @@ from turzx_screen import (  # noqa: E402
 
 FONT_DIR = TURING_ROOT / "res" / "fonts"
 PANEL_W, PANEL_H = NATIVE_WIDTH, NATIVE_HEIGHT
+
+VIEW_SPEEDTEST = "speedtest"
+VIEW_STATS = "stats"
+VIEW_AMBIENT = "ambient"
 
 
 def rotate_clockwise(image: Image.Image, degrees: int) -> Image.Image:
@@ -169,6 +176,12 @@ def parse_args() -> argparse.Namespace:
         help="Sleep between frames while speedtest is on glass (default: 0 = ASAP / USB max)",
     )
     parser.add_argument(
+        "--ambient-interval",
+        type=float,
+        default=0.0,
+        help="Extra sleep between ambient frames (default: 0; poll() already waits ~0.2s on script output)",
+    )
+    parser.add_argument(
         "--brightness",
         type=int,
         default=None,
@@ -227,6 +240,9 @@ def main() -> int:
     scheme = SchemeWatcher()
     settings_watch = SettingsWatcher()
     speedtest_watch = SpeedtestWatcher()
+    peek_watch = DashboardPeekWatcher()
+    game_mode_watch = GameModeWatcher()
+    ambient = AmbientCycle()
     renderer = DashboardRenderer(FONT_DIR, palette=scheme.palette)
     collector = StatsCollector()
     busy = BusyTracker()
@@ -257,13 +273,29 @@ def main() -> int:
             renderer.palette = scheme.poll()
             settings = settings_watch.poll()
             speed_state = speedtest_watch.poll()
-            stats = collector.poll(settings)
-            busy.note_palette(renderer.palette)
+            peek_state = peek_watch.poll()
+            game_mode = game_mode_watch.poll()
+
+            if speed_state is not None and speed_state.visible:
+                view = VIEW_SPEEDTEST
+            elif peek_state is not None:
+                view = VIEW_STATS
+            elif game_mode:
+                view = VIEW_STATS
+            else:
+                view = VIEW_AMBIENT
+
+            stats_active = view == VIEW_STATS
+            collector.set_active(stats_active)
+            ambient.set_active(view == VIEW_AMBIENT)
+
             speed_visible = bool(speed_state is not None and speed_state.visible)
-            # Speedtest: push full frames as fast as USB allows (~5 fps ceiling).
-            # Scheme burst: mild busy rate. Idle: 1 Hz + dirty skip.
+            ambient_visible = view == VIEW_AMBIENT
+
             if speed_visible:
                 interval = args.speedtest_interval
+            elif ambient_visible:
+                interval = args.ambient_interval
             elif busy.is_busy(False):
                 interval = args.busy_interval
             else:
@@ -274,11 +306,14 @@ def main() -> int:
                 lcd.SetBrightness(brightness)
                 applied_brightness = brightness
 
-            dirty = logical_dirty_key(renderer.palette, speed_state, stats)
-            # Never dirty-skip during speedtest — needles need every frame.
+            stats = collector.poll(settings) if stats_active else collector.poll()
+            busy.note_palette(renderer.palette)
+            dirty = logical_dirty_key(renderer.palette, speed_state, stats, view=view)
+
             if (
                 dirty == last_dirty
                 and not speed_visible
+                and not ambient_visible
                 and not args.once
                 and not args.preview
             ):
@@ -287,6 +322,8 @@ def main() -> int:
 
             if speed_state is not None:
                 layout = renderer.render_speedtest(speed_state)
+            elif view == VIEW_AMBIENT:
+                layout = renderer.render_terminal(ambient.poll())
             else:
                 layout = renderer.render(stats)
 
@@ -328,6 +365,7 @@ def main() -> int:
     except KeyboardInterrupt:
         pass
     finally:
+        ambient.close()
         collector.close()
         if lcd is not None:
             lcd.closeSerial()
