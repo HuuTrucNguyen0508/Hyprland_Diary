@@ -94,6 +94,7 @@ Caelestia picks colours from the wallpaper. These entries hook other apps into `
 | --------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
 | [Login screen monitor mismatch](./Loging%20screen%20and%20logout%20button/login-screen-monitor-mismatch/) | Password UI on the wrong physical monitor |
 | [Logout button](./Loging%20screen%20and%20logout%20button/logout-button/)                                 | Logout → black screen instead of greeter  |
+| [Administrative dialogs](./Loging%20screen%20and%20logout%20button/authentication-on-right-monitor/) | Place Polkit password prompts on HDMI-A-1 |
 
 
 ### Other
@@ -106,5 +107,10 @@ Caelestia picks colours from the wallpaper. These entries hook other apps into `
 | [Caelestia shell after updates](./Caelestia-shell-after-updates/) | Rebuild AUR quickshell-git or libcava when a Qt or library update breaks the bar |
 | [Bluetooth rfkill toggle](./Bluetooth-rfkill-toggle/) | Soft-blocked MediaTek BT and Caelestia switches that cannot power it back on |
 | [Orca theme + Caelestia](./Orca-ide-theme-error/) | Fish shell overriding Orca/Cursor terminal background |
+| [Editor special workspace](./Editor-special-workspace/) | Toggle T3 Code with Super+C; current replacement for Orca |
+| [USB mic recovery](./USB-mic-recovery/) | Restore JMTek mono capture after a PipeWire or USB race |
+| [Wuthering Waves](./Wuthering-Waves/) | Separate Steam play settings from the Lutris Kuro launcher and its window fix |
+| [Snapshots and recovery](./Snapshots-and-recovery/) | Roll back a bad update and undo it; Limine boot copy, patched cachyos-recovery, Docker outside `@` |
+| [Local token report](./Token-usage/) | Generate a private offline report from the preceding 24 hours of usage logs |
 
 
