@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# Toggle the Purifier Knob popup. Bound to Alt+F3.
+set -euo pipefail
+
+DIR="$(dirname "$(readlink -f "$0")")"
+
+if qs -p "$DIR" ipc call purifier toggle >/dev/null 2>&1; then
+  exit 0
+fi
+
+exec qs -p "$DIR" --no-duplicate -d >/dev/null 2>&1

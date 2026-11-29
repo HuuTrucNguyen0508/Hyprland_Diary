@@ -1,0 +1,384 @@
+#!/home/theadenkingof/.venvs/philips-air/bin/python
+"""Control the Philips AMF870 3-in-1 (purifier, fan, heater) over local CoAP.
+
+Key map from the Home Assistant integration kongo09/philips-airpurifier-coap
+(PhilipsAMF870 / PhilipsAMFxxx in philips.py, PhilipsApi.NEW2_* in const.py).
+"""
+
+import asyncio
+import json
+import os
+import socket
+import struct
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+from aioairctrl import CoAPClient
+from aiocoap import Message
+from aiocoap.numbers.codes import GET
+
+CONFIG = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "philips-air/config.json"
+CACHE = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local/state")) / "philips-air/status.json"
+DEFAULT_HOST = "192.168.1.46"
+MODEL = "AMF870"
+TIMEOUT = 6
+# The device answers an observe request only on its next push (every ~30-40 s),
+# and pushes nothing for minutes when idle. UFW drops UDP replies once the
+# 30 s unreplied conntrack entry expires, so re-register within that window.
+REGISTER_EVERY = 25
+STALL_AFTER = 300
+CACHE_FRESH = 600
+
+POWER, FUNCTION, MODE, TARGET_TEMP = "D03102", "D0310A", "D0310C", "D0310E"
+OSCILLATION, TIMER, DISPLAY, BEEP, LOCK = "D0320F", "D03110", "D0312D", "D03130", "D03103"
+STANDBY_SENSORS, AUTO_PLUS = "D03134", "D03180"
+
+FUNCTIONS = {1: "fan", 2: "circulate", 3: "heat"}
+MODES = {0: "auto", 17: "sleep", 18: "turbo", **{n: f"speed {n}" for n in range(1, 11)}}
+TIMERS = {0: "off", 1: "30min", **{n: f"{n - 1}h" for n in range(2, 14)}}
+SWITCHES = {  # name: (key, on, off)
+    "light": (DISPLAY, 100, 0),
+    "beep": (BEEP, 100, 0),
+    "lock": (LOCK, 1, 0),
+    "sensors": (STANDBY_SENSORS, 1, 0),
+    "autoplus": (AUTO_PLUS, 1, 0),
+}
+
+USAGE = """usage: purifier <command>
+
+  status [--json]          show state and air readings
+  on | off | toggle        power
+  auto | sleep | turbo     fan mode
+  speed 1-10               manual fan speed
+  fan | circulate | heat   function (heat uses the target temperature)
+  temp 1-37                heater target in °C
+  swing off | 30-350       oscillation angle in degrees (step 5)
+  timer off|30m|1h..12h    switch-off timer
+  light|beep|lock|sensors|autoplus on|off
+  raw KEY=INT ...          set raw keys (D0xxxx)
+  menu                     fuzzel menu
+  watch                    keep the state cache live (run by purifier-watch.service)
+  find                     rescan the LAN and save the device address
+"""
+
+
+def load_host():
+    try:
+        return json.loads(CONFIG.read_text())["host"]
+    except (OSError, ValueError, KeyError):
+        return DEFAULT_HOST
+
+
+def save_host(host):
+    CONFIG.parent.mkdir(parents=True, exist_ok=True)
+    CONFIG.write_text(json.dumps({"host": host}) + "\n")
+
+
+def coap_get_packet(path):
+    msg = struct.pack("!BBH", 0x40, 0x01, os.getpid() & 0xFFFF)
+    delta = 11
+    for seg in path.strip("/").split("/"):
+        b = seg.encode()
+        msg += bytes([(delta << 4) | len(b)]) + b
+        delta = 0
+    return msg
+
+
+def discover():
+    """Unicast GET /sys/dev/info to every host on our /24 and return the AMF870's IP."""
+    probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    probe.connect(("192.0.2.1", 9))
+    prefix = probe.getsockname()[0].rsplit(".", 1)[0]
+    probe.close()
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    s.settimeout(0.3)
+    packet = coap_get_packet("/sys/dev/info")
+    for i in range(1, 255):
+        s.sendto(packet, (f"{prefix}.{i}", 5683))
+    end = time.time() + 3
+    while time.time() < end:
+        try:
+            data, addr = s.recvfrom(4096)
+        except socket.timeout:
+            continue
+        body = data[data.find(b"\xff") + 1 :]
+        try:
+            if json.loads(body).get("modelid", "").startswith(MODEL):
+                return addr[0]
+        except ValueError:
+            pass
+    return None
+
+
+async def connect(host):
+    return await asyncio.wait_for(CoAPClient.create(host=host), TIMEOUT)
+
+
+async def with_client(fn):
+    host = load_host()
+    try:
+        client = await connect(host)
+    except (asyncio.TimeoutError, OSError):
+        found = discover()
+        if not found:
+            sys.exit(f"purifier: no {MODEL} answered at {host} or on the LAN")
+        if found != host:
+            save_host(found)
+        client = await connect(found)
+    return await asyncio.wait_for(fn(client), TIMEOUT)
+
+
+async def first_push(client, deadline):
+    """Register an observation, re-registering every REGISTER_EVERY s until a push lands."""
+    end = time.monotonic() + deadline
+    while True:
+        gen = client.observe_status()
+        try:
+            wait = min(REGISTER_EVERY, end - time.monotonic())
+            return gen, await asyncio.wait_for(gen.__anext__(), wait)
+        except asyncio.TimeoutError:
+            if time.monotonic() >= end - 0.5:
+                raise
+
+
+def write_cache(status):
+    CACHE.parent.mkdir(parents=True, exist_ok=True)
+    tmp = CACHE.with_suffix(".tmp")
+    tmp.write_text(json.dumps({"ts": time.time(), "status": status}))
+    tmp.replace(CACHE)
+
+
+def read_cache():
+    try:
+        data = json.loads(CACHE.read_text())
+    except (OSError, ValueError):
+        return None
+    return data["status"] if time.time() - data["ts"] < CACHE_FRESH else None
+
+
+def current_status():
+    """Cached state from `purifier watch`, or a live read (can take up to a minute)."""
+    cached = read_cache()
+    if cached is not None:
+        return cached
+
+    async def live(client):
+        _, status = await first_push(client, 60)
+        return status
+
+    global TIMEOUT
+    TIMEOUT = 65
+    status = asyncio.run(with_client(live))
+    write_cache(status)
+    return status
+
+
+async def ping(client):
+    """Unencrypted GET /sys/dev/info on the observation's socket.
+
+    It is answered at once, so it proves the device is up and refreshes the
+    conntrack entry that lets later pushes through UFW.
+    """
+    request = Message(code=GET, uri=f"coap://{client.host}:{client.port}/sys/dev/info")
+    await asyncio.wait_for(client._ctx.request(request).response, 5)
+
+
+async def watch():
+    """Keep one observation open and mirror every push into CACHE."""
+    while True:
+        host = load_host()
+        try:
+            client = await connect(host)
+        except (asyncio.TimeoutError, OSError):
+            found = await asyncio.to_thread(discover)
+            if found and found != host:
+                save_host(found)
+            await asyncio.sleep(10 if found else 60)
+            continue
+        pump = None
+        try:
+            gen, status = await first_push(client, STALL_AFTER)
+            print(f"observing {host}", flush=True)
+            latest = status
+            write_cache(latest)
+
+            async def mirror():
+                nonlocal latest
+                async for latest in gen:
+                    write_cache(latest)
+
+            pump = asyncio.create_task(mirror())
+            misses = 0
+            while not pump.done() and misses < 3:
+                await asyncio.sleep(60)
+                try:
+                    await ping(client)
+                    misses = 0
+                    write_cache(latest)  # device is up and pushed no change
+                except asyncio.TimeoutError:
+                    misses += 1
+            reason = f"{misses} pings missed" if misses >= 3 else "device ended the observation"
+            print(f"{host}: {reason}, reconnecting", flush=True)
+        except asyncio.TimeoutError:
+            print(f"no push from {host} in {STALL_AFTER} s, reconnecting", flush=True)
+        except Exception as e:  # noqa: BLE001 - keep the watcher alive
+            print(f"observe error: {e!r}", flush=True)
+        if pump:
+            pump.cancel()
+        # aiocoap's shutdown can hang on dead observations; drop the context instead.
+        asyncio.create_task(client.shutdown())
+        await asyncio.sleep(5)
+
+
+def set_values(values):
+    async def run(client):
+        return await client.set_control_values(data=values)
+
+    if not asyncio.run(with_client(run)):
+        sys.exit(f"purifier: device rejected {values}")
+
+
+def describe(s):
+    power = "on" if s.get(POWER) else "off"
+    swing = s.get(OSCILLATION, 0)
+    lines = [
+        f"Power      {power}",
+        f"Function   {FUNCTIONS.get(s.get(FUNCTION), s.get(FUNCTION))}",
+        f"Mode       {MODES.get(s.get(MODE), s.get(MODE))}",
+        f"Target     {s.get(TARGET_TEMP)} °C",
+        f"Swing      {f'{swing}°' if swing else 'off'}",
+        f"Timer      {TIMERS.get(s.get(TIMER), s.get(TIMER))}",
+        "",
+        f"Room       {s.get('D03224', 0) / 10:.1f} °C, {s.get('D03125')} % RH",
+        f"PM2.5      {s.get('D03221')} µg/m³",
+        f"Allergen   {s.get('D03120')} (IAI)",
+        f"Gas        {s.get('D03122')}",
+        f"Filter     {s.get('D0540E')} h of {s.get('D05408')} h left, "
+        f"pre-filter clean in {s.get('D0520D')} h",
+        "",
+        f"Light {'on' if s.get(DISPLAY) else 'off'}, beep {'on' if s.get(BEEP) else 'off'}, "
+        f"lock {'on' if s.get(LOCK) else 'off'}, wifi {s.get('rssi')} dBm",
+    ]
+    if s.get("D03240"):
+        lines.append(f"ERROR CODE {s['D03240']}")
+    return "\n".join(lines)
+
+
+def parse_timer(arg):
+    arg = arg.lower().removesuffix("in").removesuffix("m")
+    if arg in ("off", "0"):
+        return 0
+    if arg == "30":
+        return 1
+    hours = int(arg.removesuffix("h"))
+    if not 1 <= hours <= 12:
+        raise ValueError
+    return hours + 1
+
+
+def menu():
+    s = current_status()
+    header = (
+        f"{'ON' if s.get(POWER) else 'OFF'} · {FUNCTIONS.get(s.get(FUNCTION))} · "
+        f"{MODES.get(s.get(MODE))} · {s.get('D03224', 0) / 10:.1f}°C · PM2.5 {s.get('D03221')}"
+    )
+    entries = {
+        "Power off" if s.get(POWER) else "Power on": ["off" if s.get(POWER) else "on"],
+        "Auto": ["auto"],
+        "Sleep": ["sleep"],
+        "Turbo": ["turbo"],
+        **{f"Speed {n}": ["speed", str(n)] for n in range(1, 11)},
+        "Function: fan": ["fan"],
+        "Function: circulate": ["circulate"],
+        "Function: heat": ["heat"],
+        **{f"Heat target {t} °C": ["temp", str(t)] for t in range(18, 27)},
+        "Swing off": ["swing", "off"],
+        **{f"Swing {d}°": ["swing", str(d)] for d in (45, 90, 180, 350)},
+        "Timer off": ["timer", "off"],
+        **{f"Timer {t}": ["timer", t] for t in ("30m", "1h", "2h", "4h", "8h")},
+        f"Light {'off' if s.get(DISPLAY) else 'on'}": ["light", "off" if s.get(DISPLAY) else "on"],
+        f"Beep {'off' if s.get(BEEP) else 'on'}": ["beep", "off" if s.get(BEEP) else "on"],
+        f"Child lock {'off' if s.get(LOCK) else 'on'}": ["lock", "off" if s.get(LOCK) else "on"],
+        "Status": ["status"],
+    }
+    picked = subprocess.run(
+        ["fuzzel", "--dmenu", "--prompt", "Air › ", "--placeholder", header, "--lines", "15"],
+        input="\n".join(entries),
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+    args = entries.get(picked)
+    if not args:
+        return
+    if args == ["status"]:
+        subprocess.run(["notify-send", "-a", "Purifier", "Philips AMF870", describe(s)])
+        return
+    main(args)
+    subprocess.run(["notify-send", "-a", "Purifier", "-t", "2500", "Philips AMF870", picked])
+
+
+def main(argv):
+    if not argv or argv[0] in ("-h", "--help", "help"):
+        print(USAGE, end="")
+        return
+    cmd, rest = argv[0], argv[1:]
+    try:
+        if cmd == "status":
+            s = current_status()
+            print(json.dumps(s, indent=2) if "--json" in rest else describe(s))
+        elif cmd in ("on", "off"):
+            set_values({POWER: int(cmd == "on")})
+        elif cmd == "toggle":
+            s = current_status()
+            set_values({POWER: 0 if s.get(POWER) else 1})
+        elif cmd in ("auto", "sleep", "turbo"):
+            set_values({POWER: 1, MODE: {"auto": 0, "sleep": 17, "turbo": 18}[cmd]})
+        elif cmd == "speed":
+            n = int(rest[0])
+            if not 1 <= n <= 10:
+                raise ValueError
+            set_values({POWER: 1, MODE: n})
+        elif cmd in ("fan", "circulate", "heat"):
+            set_values({POWER: 1, FUNCTION: {"fan": 1, "circulate": 2, "heat": 3}[cmd]})
+        elif cmd == "temp":
+            t = int(rest[0])
+            if not 1 <= t <= 37:
+                raise ValueError
+            set_values({TARGET_TEMP: t})
+        elif cmd == "swing":
+            deg = 0 if rest[0] == "off" else int(rest[0])
+            if deg and not (30 <= deg <= 350 and deg % 5 == 0):
+                raise ValueError
+            set_values({OSCILLATION: deg})
+        elif cmd == "timer":
+            set_values({TIMER: parse_timer(rest[0])})
+        elif cmd in SWITCHES:
+            key, on, off = SWITCHES[cmd]
+            if rest[0] not in ("on", "off"):
+                raise ValueError
+            set_values({key: on if rest[0] == "on" else off})
+        elif cmd == "raw":
+            set_values({k: int(v) for k, v in (kv.split("=", 1) for kv in rest)})
+        elif cmd == "menu":
+            menu()
+        elif cmd == "watch":
+            asyncio.run(watch())
+        elif cmd == "find":
+            host = discover()
+            if not host:
+                sys.exit(f"purifier: no {MODEL} found on the LAN")
+            save_host(host)
+            print(host)
+        else:
+            raise ValueError
+    except (IndexError, ValueError):
+        sys.exit(USAGE)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])
+    sys.stdout.flush()
+    # aiocoap's context shutdown waits ~15 s on pending observations; skip it.
+    os._exit(0)

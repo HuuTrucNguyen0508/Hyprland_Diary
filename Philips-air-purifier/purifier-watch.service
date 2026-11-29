@@ -1,0 +1,14 @@
+[Unit]
+Description=Mirror Philips AMF870 purifier state to ~/.local/state/philips-air/status.json
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=%h/.local/bin/purifier watch
+Restart=always
+RestartSec=15
+Nice=10
+IOSchedulingClass=idle
+
+[Install]
+WantedBy=default.target
