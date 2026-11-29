@@ -1,0 +1,379 @@
+From efc2036563c7287fae6ced69eb788212005d2e4b Mon Sep 17 00:00:00 2001
+From: HuuTrucNguyen0508 <noreply@example.invalid>
+Date: Sun, 22 Nov 2026 18:47:02 +0100
+Subject: [PATCH 1/5] cachyos-recovery: Keep read-only backup of pre-rollback
+ root
+
+Snapshot the active `@` subvolume read-only as a top-level sibling
+(`@backup.<timestamp>.<random>`) before swapping roots so a rollback can
+be undone (and re-undone) via the existing Boot/Rollback snapshot menus.
+
+- Abort before modifying `@` if the backup snapshot cannot be created.
+- Clean up the backup on failed rollbacks only when this invocation
+  created it and `@` was safely restored; preserve it if restoration fails.
+- Report the backup name and undo instructions in both CLI output and the
+  TUI post-rollback prompt.
+- Document the updated rollback steps in README.md.
+
+Co-Authored-By: Gemini 4 Neon <noreply@google.com>
+---
+ README.md                                  |  7 ++-
+ mkosi.extra/usr/local/bin/cachyos-recovery | 55 +++++++++++++++++++---
+ 2 files changed, 54 insertions(+), 8 deletions(-)
+
+diff --git a/README.md b/README.md
+index 6a25192..65dc2d5 100644
+--- a/README.md
++++ b/README.md
+@@ -72,7 +72,9 @@ recovery operation consists of the following steps:
+ 
+ 5. Create new root from snapshot
+ 
+-6. Save the current active (old) root as subvolume.
++6. Create a read-only backup snapshot of the current active root
++   (``@backup.<timestamp>.<random>``) so the rollback can be undone later from
++   "Boot Btrfs snapshot" or "Rollback Btrfs snapshot".
+ 
+ 7. Swap old root and new root.
+ 
+@@ -81,7 +83,8 @@ recovery operation consists of the following steps:
+ 9. Copy staged new ``/boot`` files from temporary directory to the ESP
+    partition.
+ 
+-10. Old root removal.
++10. Remove the temporary writable old root subvolume (the read-only backup
++    snapshot is kept).
+ 
+ If any of the steps fail, we always try to go backwards. That means any step
+ here is revertable, if we can't create a new root, then we don’t even try to
+diff --git a/mkosi.extra/usr/local/bin/cachyos-recovery b/mkosi.extra/usr/local/bin/cachyos-recovery
+index 7526ae6..cb2d360 100755
+--- a/mkosi.extra/usr/local/bin/cachyos-recovery
++++ b/mkosi.extra/usr/local/bin/cachyos-recovery
+@@ -849,11 +849,8 @@ function copy_boot_files() {
+ }
+ 
+ function rollback_btrfs_snapshot_wrapper() {
+-    local -a opts=(
+-        "${FZF_COMMON_OPTIONS[@]}"
+-        --header="Snapshot rollback completed. Do you want reboot?"
+-        --read0
+-    )
++    local snapshot answer header
++    local -a opts
+ 
+     msg "Rolling back of Btrfs snapshot"
+ 
+@@ -867,6 +864,19 @@ function rollback_btrfs_snapshot_wrapper() {
+         return 1
+     fi
+ 
++    header="Snapshot rollback completed."
++    if [[ -n "${LAST_ROLLBACK_BACKUP:-}" ]]; then
++        header+=$'\n'"Previous root saved as: ${LAST_ROLLBACK_BACKUP}"
++        header+=$'\n'"To undo, select it in '${BTRFS_BOOT_SNAPSHOT_LABEL}' or '${BTRFS_ROLLBACK_SNAPSHOT_LABEL}'."
++    fi
++    header+=$'\n'"Do you want reboot?"
++
++    opts=(
++        "${FZF_COMMON_OPTIONS[@]}"
++        --header="${header}"
++        --read0
++    )
++
+     if ! answer="$(printf '%s\0' "No, go back" "Yes, reboot" | fzf "${opts[@]}")"; then
+         return 0
+     fi
+@@ -908,11 +918,13 @@ function rollback_btrfs_snapshot() {
+         esp \
+         oldroot \
+         rollback \
++        backup \
+         boot \
+         kernels
+-    local -i completed=0
++    local -i completed=0 backup_created=0
+     local snapshot="${1:-}"
+     local root="${2:-"/"}"
++    LAST_ROLLBACK_BACKUP=""
+ 
+     # Stage 0: Preparing
+ 
+@@ -963,6 +975,7 @@ function rollback_btrfs_snapshot() {
+     fi
+ 
+     function _cleanup_rollback() {
++        trap - EXIT RETURN
+         [[ -z "${tmp:-}" ]] && return 0
+         if mountpoint -q "${tmp}/root" 2>/dev/null; then
+             # Re-incorporate nested volumes on fail
+@@ -987,6 +1000,12 @@ function rollback_btrfs_snapshot() {
+                 btrfs --quiet subvolume delete --commit-after "${rollback}" || true
+             fi
+ 
++            # Remove the backup only if we created it and @ was safely restored
++            if (( ${backup_created:-0} && ! ${completed:-0} )) \
++                && [[ -n "${backup:-}" && -d "${backup}" && -d "${tmp}/root/@" ]]; then
++                btrfs --quiet subvolume delete --commit-after "${backup}" || true
++            fi
++
+             umount "${tmp}/root" && rmdir "${tmp}/root"
+         fi
+ 
+@@ -1053,6 +1072,24 @@ function rollback_btrfs_snapshot() {
+         return 1
+     fi
+ 
++    # Read-only sibling snapshot so `btrfs subvolume list -r -s` lists it even
++    # when @ was created with `subvolume create` (no parent UUID) and `list -o`
++    # ignores it; avoid `mktemp -t` so $TMPDIR cannot override `-p`.
++    if ! backup="$(mktemp -u -p "${tmp}/root" "@backup.$(date +%Y%m%d-%H%M%S).XXXXXX")"; then
++        error "Failed to generate backup name, old root preserved"
++        return 1
++    fi
++
++    step "Creating read-only backup of current root (${backup##*/})..."
++
++    # Guard against an existing target path, where `btrfs subvolume snapshot`
++    # would otherwise nest `@` inside it instead of failing.
++    if [[ -e "${backup}" ]] || ! btrfs --quiet subvolume snapshot -r "${tmp}/root/@" "${backup}"; then
++        error "Failed to create backup of current root, old root preserved"
++        return 1
++    fi
++    backup_created=1
++
+     # Stage 3: Make new root
+     oldroot="$(mktemp -t -u -p "${tmp}/root" '@oldroot.XXXXXXX')"
+     step "Moving new root in place of the old one..."
+@@ -1082,7 +1119,10 @@ function rollback_btrfs_snapshot() {
+             # Revert changes back from lowerdir of overlay, which is copy of real boot
+             if ! copy_boot_files "${boot}/overlay/upper" "${boot}/content" "${tmp}/snapshot/boot"; then
+                 error "Snapshot is restored, but your /boot is incosistient, so you have to fix it manually"
++                info "Previous root saved as read-only snapshot: ${backup##*/}"
++                info "To undo, select '${backup##*/}' in '${BTRFS_BOOT_SNAPSHOT_LABEL}' or '${BTRFS_ROLLBACK_SNAPSHOT_LABEL}'"
+                 completed=1
++                LAST_ROLLBACK_BACKUP="${backup##*/}"
+                 return 0
+             fi
+ 
+@@ -1096,11 +1136,14 @@ function rollback_btrfs_snapshot() {
+     rm -f "${tmp}/root/@/var/lib/pacman/db.lck"
+ 
+     completed=1
++    LAST_ROLLBACK_BACKUP="${backup##*/}"
+ 
+     if ! btrfs --quiet subvolume delete --commit-after "${oldroot}"; then
+         error "Failed to remove ${oldroot}"
+     fi
+ 
++    info "Previous root saved as read-only snapshot: ${backup##*/}"
++    info "To undo, select '${backup##*/}' in '${BTRFS_BOOT_SNAPSHOT_LABEL}' or '${BTRFS_ROLLBACK_SNAPSHOT_LABEL}'"
+     info "Snapshot restored, you can reboot your system"
+ 
+     return 0
+-- 
+2.56.1
+
+
+From 987998a4355b5f0bc4e49b4cf7f6ef19f96ae0e2 Mon Sep 17 00:00:00 2001
+From: HuuTrucNguyen0508 <noreply@example.invalid>
+Date: Sun, 22 Nov 2026 18:49:47 +0100
+Subject: [PATCH 2/5] cachyos-recovery: Shorten backup snapshot comments
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ mkosi.extra/usr/local/bin/cachyos-recovery | 7 ++-----
+ 1 file changed, 2 insertions(+), 5 deletions(-)
+
+diff --git a/mkosi.extra/usr/local/bin/cachyos-recovery b/mkosi.extra/usr/local/bin/cachyos-recovery
+index cb2d360..579b5dc 100755
+--- a/mkosi.extra/usr/local/bin/cachyos-recovery
++++ b/mkosi.extra/usr/local/bin/cachyos-recovery
+@@ -1072,9 +1072,7 @@ function rollback_btrfs_snapshot() {
+         return 1
+     fi
+ 
+-    # Read-only sibling snapshot so `btrfs subvolume list -r -s` lists it even
+-    # when @ was created with `subvolume create` (no parent UUID) and `list -o`
+-    # ignores it; avoid `mktemp -t` so $TMPDIR cannot override `-p`.
++    # Must be a read-only snapshot, otherwise get_btrfs_snapshots doesn't list it
+     if ! backup="$(mktemp -u -p "${tmp}/root" "@backup.$(date +%Y%m%d-%H%M%S).XXXXXX")"; then
+         error "Failed to generate backup name, old root preserved"
+         return 1
+@@ -1082,8 +1080,7 @@ function rollback_btrfs_snapshot() {
+ 
+     step "Creating read-only backup of current root (${backup##*/})..."
+ 
+-    # Guard against an existing target path, where `btrfs subvolume snapshot`
+-    # would otherwise nest `@` inside it instead of failing.
++    # btrfs nests the snapshot inside the target if it already exists
+     if [[ -e "${backup}" ]] || ! btrfs --quiet subvolume snapshot -r "${tmp}/root/@" "${backup}"; then
+         error "Failed to create backup of current root, old root preserved"
+         return 1
+-- 
+2.56.1
+
+
+From add1b88453775c4b2f94ce9af4b321a26a4fcb00 Mon Sep 17 00:00:00 2001
+From: HuuTrucNguyen0508 <noreply@example.invalid>
+Date: Sun, 22 Nov 2026 19:14:57 +0100
+Subject: [PATCH 3/5] cachyos-recovery: Verify generated boot files before
+ rollback
+
+limine-mkinitcpio-install exits 0 when building an initramfs fails. The
+rollback then removed the current kernels as orphans, replaced the root and
+reported success, which left a system with nothing to boot. Check that each
+kernel in the snapshot has a kernel and an initramfs before changing anything.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ mkosi.extra/usr/local/bin/cachyos-recovery | 50 ++++++++++++++++++++++
+ 1 file changed, 50 insertions(+)
+
+diff --git a/mkosi.extra/usr/local/bin/cachyos-recovery b/mkosi.extra/usr/local/bin/cachyos-recovery
+index 579b5dc..de37b53 100755
+--- a/mkosi.extra/usr/local/bin/cachyos-recovery
++++ b/mkosi.extra/usr/local/bin/cachyos-recovery
+@@ -702,6 +702,49 @@ function is_signing_needed() {
+     return 0
+ }
+ 
++# limine-mkinitcpio-install exits successfully even if it skipped a kernel
++function verify_boot_files() {
++    local root="${1}"
++    local kernels="${2}"
++    local kver file output salt vmlinux initramfs
++
++    while read -r kver; do
++        vmlinux=""
++        initramfs=""
++        salt="$(md5sum < "${root}/usr/lib/modules/${kver}/vmlinuz")" || return 1
++
++        while read -r file; do
++            case "${file##*/}" in
++                vmlinuz-*|vmlinuz)
++                    if [[ "$(md5sum < "${file}")" == "${salt}" ]]; then
++                        vmlinux="${file}"
++                    fi
++                    ;;
++                *)
++                    output="$(chroot "${root}" lsinitcpio "${file#"${root}"}" 2>/dev/null)" || continue
++                    [[ "${output}" == *"usr/lib/modules/${kver}/"* ]] || continue
++                    initramfs="${file}"
++                    # UKI contains kernel itself
++                    [[ "${file,,}" == *.efi ]] && vmlinux="${file}"
++                    ;;
++            esac
++        done < <(LC_ALL=C.UTF-8 find "${root}/boot" -type f \
++            \( -name 'vmlinuz-*' \
++            -o -name 'vmlinuz' \
++            -o -name 'initramfs-*.img' \
++            -o -name 'initramfs' \
++            -o -iname '*.efi' \)
++        )
++
++        if [[ -z "${vmlinux}" || -z "${initramfs}" ]]; then
++            error "No bootable kernel and initramfs were generated for ${kver}"
++            return 1
++        fi
++    done <<< "$kernels"
++
++    return 0
++}
++
+ function regenerate_boot_files() {
+     local boot="${1}"
+     local chroot="${2}"
+@@ -758,6 +801,13 @@ function regenerate_boot_files() {
+         }
+     done <<< "$kernels"
+ 
++    if ! verify_boot_files "${chroot}" "${kernels}"; then
++        error "Failed to verify new boot files, rollback is not possible"
++        umount "${chroot}/var/cache" || error "Failed to unmount cache directory for mkinitcpio"
++        umount "${chroot}/boot" || error "Failed to unmount /boot overlay"
++        return 1
++    fi
++
+     step "Purging orphan entities and signing new images if needed..."
+     cleanup_boot "${chroot}" "${kernels}" || true
+ 
+-- 
+2.56.1
+
+
+From 55f5a9fd1bfdf933567566fd6f26012a0b58c8b8 Mon Sep 17 00:00:00 2001
+From: HuuTrucNguyen0508 <noreply@example.invalid>
+Date: Sun, 22 Nov 2026 19:14:57 +0100
+Subject: [PATCH 4/5] cachyos-recovery: Fail when a /boot removal or sync fails
+
+copy_boot_files printed the error and returned success, so the rollback
+continued with an incomplete /boot.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ mkosi.extra/usr/local/bin/cachyos-recovery | 9 +++++----
+ 1 file changed, 5 insertions(+), 4 deletions(-)
+
+diff --git a/mkosi.extra/usr/local/bin/cachyos-recovery b/mkosi.extra/usr/local/bin/cachyos-recovery
+index de37b53..9ac6129 100755
+--- a/mkosi.extra/usr/local/bin/cachyos-recovery
++++ b/mkosi.extra/usr/local/bin/cachyos-recovery
+@@ -875,9 +875,9 @@ function copy_boot_files() {
+ 
+         if is_whiteout "$src" || [[ ! -e "$src" ]]; then
+             if [[ -d "$dest" ]]; then
+-                rm -rf -- "$dest" || error "Failed to remove ${file}"
++                rm -rf -- "$dest" || { error "Failed to remove ${file}"; return 1; }
+             else
+-                rm -f -- "$dest" || error "Failed to remove ${file}"
++                rm -f -- "$dest" || { error "Failed to remove ${file}"; return 1; }
+             fi
+             continue
+         fi
+@@ -890,8 +890,9 @@ function copy_boot_files() {
+         if ! cp -a -T -- "$src" "$dest"; then
+             error "Failed to copy ${src} file to ${dest}"
+             return 1
+-        else
+-            sync "$dest"
++        elif ! sync "$dest"; then
++            error "Failed to write ${file} to disk"
++            return 1
+         fi
+     done < <(LC_ALL=C.UTF-8 find "${upper}" -mindepth 1 ! -type d -printf "%P\0")
+ 
+-- 
+2.56.1
+
+
+From 0faf796f6a338f31b90a1909de020a199867b3dc Mon Sep 17 00:00:00 2001
+From: HuuTrucNguyen0508 <noreply@example.invalid>
+Date: Sun, 22 Nov 2026 19:14:57 +0100
+Subject: [PATCH 5/5] cachyos-recovery: Report failure when /boot revert fails
+
+The rollback returned 0 with an inconsistent /boot, so the menu hid the error
+behind a 'rollback completed, reboot?' prompt.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ mkosi.extra/usr/local/bin/cachyos-recovery | 3 +--
+ 1 file changed, 1 insertion(+), 2 deletions(-)
+
+diff --git a/mkosi.extra/usr/local/bin/cachyos-recovery b/mkosi.extra/usr/local/bin/cachyos-recovery
+index 9ac6129..0540b9b 100755
+--- a/mkosi.extra/usr/local/bin/cachyos-recovery
++++ b/mkosi.extra/usr/local/bin/cachyos-recovery
+@@ -1170,8 +1170,7 @@ function rollback_btrfs_snapshot() {
+                 info "Previous root saved as read-only snapshot: ${backup##*/}"
+                 info "To undo, select '${backup##*/}' in '${BTRFS_BOOT_SNAPSHOT_LABEL}' or '${BTRFS_ROLLBACK_SNAPSHOT_LABEL}'"
+                 completed=1
+-                LAST_ROLLBACK_BACKUP="${backup##*/}"
+-                return 0
++                return 1
+             fi
+ 
+             error "Failed to copy staged boot files in ESP partition, returning old root..."
+-- 
+2.56.1
+

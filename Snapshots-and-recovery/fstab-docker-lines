@@ -1,0 +1,2 @@
+UUID=d45d0e41-82c6-4d0d-9291-2046bb0dd1d1 /var/lib/docker btrfs subvol=/@docker,defaults,noatime,compress=zstd,nofail 0 0
+UUID=d45d0e41-82c6-4d0d-9291-2046bb0dd1d1 /var/lib/containerd btrfs subvol=/@containerd,defaults,noatime,compress=zstd,nofail 0 0

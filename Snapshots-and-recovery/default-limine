@@ -1,0 +1,5 @@
+ESP_PATH="/boot"
+KERNEL_CMDLINE[default]+="quiet nowatchdog splash rw rootflags=subvol=/@ root=UUID=d45d0e41-82c6-4d0d-9291-2046bb0dd1d1"
+BOOT_ORDER="*, *lts, *fallback, Snapshots"
+
+ENABLE_LIMINE_FALLBACK=yes

@@ -1,0 +1,20 @@
+# Local build of cachyos-recovery feat/keep-old-root. A separate name, so -Syu can't replace it with the stock one.
+pkgname=cachyos-recovery-keeproot
+pkgver=2026.11.22
+pkgrel=1
+pkgdesc="CachyOS recovery image (UEFI), keeps the old root on rollback"
+url="https://github.com/CachyOS/cachyos-recovery"
+license=(GPL-3.0-or-later)
+arch=('any')
+depends=('systemd-ukify')
+provides=('cachyos-recovery')
+conflicts=('cachyos-recovery' 'cachyos-recovery-legacy')
+options=('!strip' '!debug')
+source=(cachyos-recovery.efi cachyos-recovery-installer 95-recovery-install.hook)
+sha256sums=('b97fbb81afb0fdb96852c6ffad478002b8c4cbe7b564de8088f4058b3307f3ba' 'f2bd2cd3c57dac94adcb9513b35d86b95d17c43aeedc3ad06d07e8b2f66cbe0e' '3f03edcef7c8857f4c14dfff48e13f46e8726833c7ba35b321258ffaa407b42d' )
+
+package() {
+    install -Dm644 cachyos-recovery.efi "$pkgdir/usr/lib/cachyos-recovery/cachyos-recovery.efi"
+    install -Dm755 cachyos-recovery-installer "$pkgdir/usr/share/libalpm/scripts/cachyos-recovery-installer"
+    install -Dm644 95-recovery-install.hook "$pkgdir/usr/share/libalpm/hooks/95-recovery-install.hook"
+}
