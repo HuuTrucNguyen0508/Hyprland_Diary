@@ -45,8 +45,8 @@ def load_config() -> dict[str, Any]:
         "debug_port": DEFAULT_PORT,
         "debounce_ms": 300,
         "monitors": {
-            "DP-3": {"layout": "vertical", "side": "left"},
-            "HDMI-A-1": {"layout": "vertical", "side": "right"},
+            "DP-2": {"layout": "vertical", "side": "left"},
+            "DP-3": {"layout": "vertical", "side": "right"},
         },
         "fallback": {"layout": "vertical", "side": "left"},
     }
@@ -102,13 +102,16 @@ def resolve_target(spec: Any, fallback: dict[str, Any]) -> tuple[int, bool]:
 
 
 def hypr_runtime_dir() -> Path:
+    # systemd's copy of HYPRLAND_INSTANCE_SIGNATURE goes stale when Hyprland
+    # restarts in the same user session, so fall back to the newest live socket.
+    root = Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp")) / "hypr"
     sig = os.environ.get("HYPRLAND_INSTANCE_SIGNATURE")
-    if not sig:
-        raise RuntimeError("HYPRLAND_INSTANCE_SIGNATURE is unset")
-    base = Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp")) / "hypr" / sig
-    if not base.is_dir():
-        raise RuntimeError(f"missing hypr runtime dir: {base}")
-    return base
+    if sig and (root / sig / ".socket.sock").exists():
+        return root / sig
+    live = [d for d in root.glob("*") if (d / ".socket.sock").exists()]
+    if not live:
+        raise RuntimeError(f"no Hyprland socket under {root}")
+    return max(live, key=lambda d: d.stat().st_mtime)
 
 
 def hyprctl_json(command: str) -> Any:
@@ -423,7 +426,10 @@ def run_daemon(cfg: dict[str, Any]) -> None:
     # and recovers after Helium or this helper was restarted.
     poll_s = max(0.5, float(cfg.get("poll_seconds") or 1.0))
     log(f"listening (port {cfg.get('debug_port', DEFAULT_PORT)}, poll {poll_s}s)")
-    reconcile(cfg, force=True)
+    try:
+        reconcile(cfg, force=True)
+    except Exception as exc:
+        log(f"initial reconcile error: {exc}")
 
     while True:
         try:

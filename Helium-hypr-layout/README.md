@@ -1,6 +1,6 @@
 # Helium layout follows Hyprland monitors
 
-Sep 2026. Vertical tabs on both screens: left strip on DP-3, right strip on HDMI-A-1. If the strip stays on the wrong side after a move, the helper probably died or Helium was launched without CDP.
+Sep 2026, updated Nov 2026. Vertical tabs on both screens: left strip on DP-2, right strip on DP-3. If the strip stays on the wrong side after a move, the helper probably died or Helium was launched without CDP.
 
 ## Start here
 
@@ -9,34 +9,37 @@ Helium stores layout in profile-wide prefs (`helium.browser.layout` and
 moves and sets both over Chromium DevTools on localhost.
 
 
-| Monitor                   | Layout   | Tab side |
-| ------------------------- | -------- | -------- |
-| `DP-3` (left, 1440p)      | vertical | left     |
-| `HDMI-A-1` (right, 1080p) | vertical | right    |
+| Monitor                                | Layout   | Tab side |
+| -------------------------------------- | -------- | -------- |
+| `DP-2` (left, Dell AW3426DW 3440×1440) | vertical | left     |
+| `DP-3` (right, ASUS VG27WQ 1440p)      | vertical | right    |
 
 
 ```bash
 cat ~/.config/helium-hypr-layout/config.json
-pgrep -af helium-hypr-layout
+systemctl --user status helium-hypr-layout
 ~/.local/bin/helium-hypr-layout --once --force
 cat ~/.local/state/helium-hypr-layout/state.json
 ```
 
 Launch Helium through `~/.local/bin/helium` so CDP is on (port 9333). The AppImageLauncher `.desktop` Exec lines were pointed at that wrapper. AppImageLauncher may rewrite them on an upgrade, so check if layout stops following monitors.
 
-Autostart is the `execs.lua` line inside `hyprland.start` (not the systemd unit; that unit exists but stays disabled). After editing `execs.lua`, the next Hyprland login picks it up, or start the daemon by hand:
+The daemon runs as the systemd user unit `helium-hypr-layout.service` (`Restart=always`). The unit stays disabled; the `execs.lua` line inside `hyprland.start` imports `HYPRLAND_INSTANCE_SIGNATURE` into systemd and restarts the unit on each Hyprland login. To restart it by hand:
 
 ```bash
-~/.local/bin/helium-hypr-layout --daemon &
-# optional alternate: systemctl --user enable --now helium-hypr-layout.service
+systemctl --user restart helium-hypr-layout.service
 ```
 
-Sanity check: move Helium DP-3 ↔ HDMI-A-1 and watch:
+Don't start the daemon with `--daemon &` from a terminal. On 2026-11-06 an instance started that way died with its shell and the strip stopped following moves, with no log anywhere. If systemd's copy of the signature is stale (Hyprland restarted inside the same user session), the script falls back to the newest live socket under `$XDG_RUNTIME_DIR/hypr/`.
+
+Sanity check: move Helium DP-2 ↔ DP-3 and watch:
 
 ```bash
-tail -f ~/.local/state/helium-hypr-layout/daemon.log
-# expect: DP-3 -> vertical/left / HDMI-A-1 -> vertical/right
+journalctl --user -u helium-hypr-layout -f
+# expect: DP-2 -> vertical/left / DP-3 -> vertical/right
 ```
+
+`Default/Preferences` on disk lags: Chromium flushes it lazily, so check the journal line, not the file.
 
 ## How it works
 
@@ -55,9 +58,10 @@ One Helium profile means one layout at a time. Two windows on different monitors
 | Launcher       | `~/.local/bin/helium`                                                              |
 | Daemon         | `~/.local/bin/helium-hypr-layout`                                                  |
 | Config         | `~/.config/helium-hypr-layout/config.json`                                         |
-| State / log    | `~/.local/state/helium-hypr-layout/`                                               |
+| State          | `~/.local/state/helium-hypr-layout/state.json`                                     |
+| Log            | `journalctl --user -u helium-hypr-layout`                                          |
 | Autostart      | `~/.config/hypr/hyprland/execs.lua` (`hyprland.start`)                             |
-| Optional unit  | `~/.config/systemd/user/helium-hypr-layout.service` (disabled here)                |
+| Unit           | `~/.config/systemd/user/helium-hypr-layout.service` (started from `execs.lua`)     |
 | Helium profile | `~/.config/net.imput.helium/Default/Preferences`                                   |
 | Desktop Exec   | `~/.local/share/applications/appimagekit_*-Helium.desktop` → `~/.local/bin/helium` |
 
@@ -90,7 +94,7 @@ Port override: `HELIUM_REMOTE_DEBUG_PORT=9333`.
 | `helium`                     | AppImage launcher with CDP flags |
 | `helium-hypr-layout`         | Event listener + CDP pref setter |
 | `config.json`                | Monitor → layout + side map      |
-| `helium-hypr-layout.service` | Optional systemd user unit       |
+| `helium-hypr-layout.service` | systemd user unit                |
 | `execs-snippet.lua`          | Autostart line from `execs.lua`  |
 
 
