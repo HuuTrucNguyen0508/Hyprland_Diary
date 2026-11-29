@@ -2,7 +2,7 @@
 
 Super opens Caelestia's launcher. Stock it mostly finds apps. This overlay adds Flow Launcher vibes: type a filename, a calc, a URL, a window title, or a PATH binary, and Enter does the thing.
 
-Aug 2026. Built in the Orca worktree `~/orca/projects/Hyprland_Laucnher` (typo kept; that is the real folder name).
+Aug 2026. Built in the Orca worktree `~/orca/projects/Hyprland_Laucnher` (typo kept; that is the real folder name). Since late November 2026 the live overlay is the `ws/nyx` worktree of that same repo, `~/orca/projects/ws-worktrees/nyx/shell` (last commit 2026-11-25, the Nyx launcher layout). It still has the Files, Extras, Runner, Windows and Actions services described here.
 
 ## Start here
 
@@ -25,7 +25,7 @@ Inactive Elephant providers stay hidden (`1password`, `bitwarden`, `dnfpackages`
 ```bash
 # Overlay must point at the working shell copy
 readlink -f ~/.config/quickshell/caelestia
-# expect: …/orca/projects/Hyprland_Laucnher/shell
+# expect: …/orca/projects/ws-worktrees/nyx/shell
 
 # After QML / helper edits
 qs -c caelestia kill; sleep 0.2; caelestia shell -d
@@ -73,7 +73,7 @@ Prefer these if diary copies drift.
 
 | Piece | Live path |
 |-------|-----------|
-| Working Quickshell overlay | `~/orca/projects/Hyprland_Laucnher/shell` |
+| Working Quickshell overlay | `~/orca/projects/ws-worktrees/nyx/shell` (branch `ws/nyx` of `~/orca/projects/Hyprland_Laucnher`) |
 | Symlink Caelestia uses | `~/.config/quickshell/caelestia` → that `shell/` |
 | Stock package (untouched) | `/etc/xdg/quickshell/caelestia` |
 | Pristine backups + restore notes | `~/orca/projects/Hyprland_Laucnher/backups/` |
@@ -107,7 +107,7 @@ The live paths are `modules/launcher/services/Actions.qml`, `utils/Icons.qml`, a
 
 ## Copies in this folder
 
-Snapshots from the Aug 2026 worktree, with the actions and list-compatibility excerpts checked in October 2026. Canonical code stays under `~/orca/projects/Hyprland_Laucnher/`.
+Snapshots from the Aug 2026 worktree, with the actions and list-compatibility excerpts checked in October 2026. The repo is `~/orca/projects/Hyprland_Laucnher/`; the live code is its `ws/nyx` worktree, so these August snapshots may differ from it.
 
 | Path here | What it is |
 |-----------|------------|
