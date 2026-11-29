@@ -22,7 +22,7 @@ Log out and confirm password UI is on DP-3 (left). If Plasma overwrote the file,
 
 | Piece | Detail |
 |--------|--------|
-| Greeter | SDDM Wayland + `kwin_wayland`, theme `pixie-caelestia` |
+| Greeter | SDDM Wayland + `kwin_wayland`, theme `folio` (`pixie-caelestia` before 2026-11-25) |
 | Monitors (Aug 2026) | DP-3 2560×1440 left `(0,0)`; HDMI-A-1 1920×1080 right `(2560,0)` |
 | Monitors (Nov 2026) | DP-3 AW3426DW 3440×1440 left `(0,0)`; DP-2 VG27WQ 2560×1440 right `(3440,0)` |
 | GPU | NVIDIA RTX 4070 SUPER |

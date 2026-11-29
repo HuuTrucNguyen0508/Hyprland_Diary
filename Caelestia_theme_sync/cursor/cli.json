@@ -1,5 +1,68 @@
 {
-    "wallpaper": {
-        "postHook": "/home/theadenkingof/.local/bin/caelestia-cursor; /home/theadenkingof/.local/bin/caelestia-sddm-sync"
+  "wallpaper": {
+    "postHook": "/home/theadenkingof/.local/bin/caelestia-cursor; /home/theadenkingof/.local/bin/caelestia-sddm-sync; /home/theadenkingof/.local/bin/caelestia-openrgb-sync"
+  },
+  "toggles": {
+    "music": {
+      "spotify": {
+        "enable": false
+      },
+      "feishin": {
+        "enable": false
+      },
+      "kainos": {
+        "enable": true,
+        "match": [
+          {
+            "class": "com-universalmusic-player-desktop-MainKt"
+          }
+        ],
+        "command": [
+          "kainos-player"
+        ],
+        "move": true
+      }
+    },
+    "editor": {
+      "orca": {
+        "enable": false
+      },
+      "t3code": {
+        "enable": true,
+        "match": [
+          {
+            "class": "com.t3tools.T3Code"
+          }
+        ],
+        "command": [
+          "gtk-launch",
+          "t3code-fork"
+        ],
+        "move": true
+      }
+    },
+    "sysmon": {
+      "btop": {
+        "command": [
+          "ghostty",
+          "--title=btop",
+          "-e",
+          "btop"
+        ],
+        "match": [
+          {
+            "class": "com.mitchellh.ghostty",
+            "title": "btop",
+            "workspace": {
+              "name": "special:sysmon"
+            }
+          }
+        ]
+      }
     }
+  },
+  "theme": {
+    "enableTerm": false,
+    "postHook": "/home/theadenkingof/.local/bin/rice-mode-sync >/dev/null 2>&1 &"
+  }
 }

@@ -4,6 +4,8 @@ Keeps the SDDM login screen wallpaper and colours in sync with the desktop Caele
 
 Login greeter at `/usr/share/sddm/themes/pixie-caelestia/`.
 
+**Superseded on 2026-11-25.** SDDM now runs the Folio theme (`/etc/sddm.conf.d/10-wayland-matugen.conf` → `Current=folio`), set up by `~/.local/bin/caelestia-sddm-folio-setup`. `caelestia-sddm-sync` writes into `/usr/share/sddm/themes/folio` instead (or `$CAELESTIA_SDDM_THEME_DIR`), and it runs from the wallpaper `postHook` in `~/.config/caelestia/cli.json` rather than from `caelestia-sddm-sync.service`, which is disabled. The `pixie-caelestia` folder is still on disk but no longer updated. The copies here of `caelestia-sddm-sync` and `10-wayland-matugen.conf` are the current Folio versions; `theme.conf` is the last one written to `pixie-caelestia`. The Pixie notes below describe the August setup.
+
 Not the Caelestia session drawer (that is Hyprland-only). Greeter monitor layout: [login screen monitor mismatch](../../Loging%20screen%20and%20logout%20button/login-screen-monitor-mismatch/). Session logout: [logout button](../../Loging%20screen%20and%20logout%20button/logout-button/).
 
 ## Start here

@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
+import json
+import os
 import subprocess
 import re
 import math
+import colorsys
 
 FLAVOUR = "mocha"
 SIZE = "24"
@@ -22,6 +25,27 @@ ACCENTS = {
     "blue": "#89b4fa",
     "lavender": "#b4befe",
 }
+
+# Frost neutral rule: when the scheme's primary is near-grey there is no accent to follow, so
+# use Catppuccin's neutral cursors, which match the mode's ground:
+#   dark mode  -> mocha dark (Mocha base fill, light outline), the user's pick on 2026-11-07
+#   light mode -> latte light (Latte base fill, dark outline)
+NEUTRAL = {
+    "dark": "catppuccin-mocha-dark-cursors",
+    "light": "catppuccin-latte-light-cursors",
+}
+SCHEME_JSON = os.path.expanduser("~/.local/state/caelestia/scheme.json")
+
+def is_neutral(rgb):
+    h, l, s = colorsys.rgb_to_hls(*(v / 255 for v in rgb))
+    return s < 0.12 or (max(rgb) - min(rgb)) < 20
+
+def scheme_mode():
+    try:
+        with open(SCHEME_JSON) as f:
+            return json.load(f).get("mode", "dark")
+    except (OSError, ValueError):
+        return "dark"
 
 def hex_to_rgb(value):
     value = value.lstrip("#")
@@ -46,6 +70,9 @@ if not match:
 primary = "#" + match.group(1)
 rgb = hex_to_rgb(primary)
 
+mode = scheme_mode()
+neutral = is_neutral(rgb)
+
 closest_name = min(
     ACCENTS,
     key=lambda name: math.sqrt(
@@ -60,6 +87,9 @@ closest_name = min(
 )
 
 theme = f"catppuccin-{FLAVOUR}-{closest_name}-cursors"
+if neutral:
+    theme = NEUTRAL.get(mode, NEUTRAL["dark"])
+    closest_name = f"neutral ({mode} mode)"
 
 print(f"Caelestia primary: {primary}")
 print(f"Selected accent:   {closest_name}")

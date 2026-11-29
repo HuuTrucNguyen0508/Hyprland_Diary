@@ -60,7 +60,7 @@ create_bind(
 )
 
 -- Misc
--- Focus main monitor first so the session drawer appears on DP-3 (left), not HDMI
+-- Focus main monitor first so the session drawer appears on DP-3 (AW, left), not the ASUS
 create_bind(vars.kbSession, function()
     hl.dispatch(hl.dsp.focus({ monitor = vars.sessionMonitor }))
     hl.dispatch(hl.dsp.global("caelestia:session"))
@@ -86,7 +86,7 @@ create_bind(
 
 for i = 1, 10 do
     local key = i % 10 -- 10 maps to key 0
-    create_bind(extend_keybind(vars.kbGoToWs, key), fn.wsaction("focus", "", i))
+    create_bind(extend_keybind(vars.kbGoToWs, key), hl.dsp.focus({ workspace = tostring(i) }))
     create_bind(extend_keybind(vars.kbMoveWinToWs, key), fn.wsaction("move", "", i))
     create_bind(extend_keybind(vars.kbGoToWsGroup, key), fn.wsaction("focus", "group", i))
     create_bind(extend_keybind(vars.kbMoveWinToWsGroup, key), fn.wsaction("move", "group", i))
@@ -115,7 +115,7 @@ create_bind(vars.kbWindowGroupCycleNext, hl.dsp.group.next(), repeating)
 create_bind(vars.kbWindowGroupCyclePrev, hl.dsp.group.prev(), repeating)
 create_bind(vars.kbToggleGroup, hl.dsp.group.toggle())
 create_bind(vars.kbUngroup, hl.dsp.window.move({ out_of_group = true }))
-create_bind(vars.kbGroupLockActive, hl.dsp.group.lock_active())
+create_bind(vars.kbGroupLockActive, hl.dsp.group.lock())
 
 -- Window actions
 for _, dir in ipairs({ "left", "right", "up", "down" }) do
@@ -151,7 +151,17 @@ create_bind(vars.kbPinWindow, hl.dsp.window.pin())
 create_bind(vars.kbWindowFullscreen, hl.dsp.window.fullscreen({ mode = "fullscreen" }))
 create_bind(vars.kbWindowBorderedFullscreen, hl.dsp.window.fullscreen({ mode = "maximized" }))
 create_bind(vars.kbToggleWindowFloating, hl.dsp.window.float())
-create_bind(vars.kbCloseWindow, hl.dsp.window.close())
+-- Helium (Chromium) treats compositor close as a crash and offers tab restore.
+-- Alt+F4 is the same path as clicking the window X, so it saves session properly.
+create_bind(vars.kbCloseWindow, function()
+    local a = hl.get_active_window()
+    local class = a and string.lower(a.class or a.initial_class or "") or ""
+    if class == "helium" then
+        hl.dispatch(hl.dsp.send_shortcut({ mods = "ALT", key = "F4" }))
+    else
+        hl.dispatch(hl.dsp.window.close())
+    end
+end)
 
 -- Special workspace toggles
 create_bind(vars.kbSpecialWs, fn.toggle("specialws"))
@@ -159,11 +169,20 @@ create_bind(vars.kbSystemMonitorWs, fn.toggle("sysmon"))
 create_bind(vars.kbMusicWs, fn.toggle("music"))
 create_bind(vars.kbCommunicationWs, fn.toggle("communication"))
 create_bind(vars.kbTodoWs, fn.toggle("todo"))
+-- Super+C: T3 Code on special:editor (same pattern as Super+M / Super+D)
+create_bind(vars.kbEditor, fn.toggle("editor"))
 
 -- Apps
 create_bind(vars.kbTerminal, hl.dsp.exec_cmd(vars.terminal))
-create_bind(vars.kbBrowser, hl.dsp.exec_cmd(vars.browser))
-create_bind(vars.kbEditor, hl.dsp.exec_cmd(vars.editor))
+-- Super+W: Brave Origin on DP-3, Helium on DP-2 (see browserByMonitor)
+create_bind(vars.kbBrowser, function()
+    local screen = hl.get_active_monitor()
+    local cmd = vars.browser
+    if screen and type(vars.browserByMonitor) == "table" then
+        cmd = vars.browserByMonitor[screen.name] or cmd
+    end
+    hl.dispatch(hl.dsp.exec_cmd(cmd))
+end)
 create_bind(vars.kbFileExplorer, hl.dsp.exec_cmd(vars.fileExplorer))
 create_bind(vars.kbAudioSettings, hl.dsp.exec_cmd(vars.audioSettings))
 

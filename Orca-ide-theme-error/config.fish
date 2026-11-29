@@ -22,6 +22,25 @@ if status is-interactive
     # Better ls
     command -v eza &> /dev/null && alias ls='eza --icons --group-directories-first'
 
+    # cat → bat (no pager; behaves like cat in pipes)
+    command -v bat &> /dev/null && alias cat='bat --paging=never'
+
+    # Stock fzf: Ctrl-T files (cwd), Ctrl-R history, Alt-C cd
+    # (function ships with fzf but is not auto-loaded on startup)
+    fzf_key_bindings
+
+    # Home-wide fzf file launcher (Ctrl-F); Ctrl-T stays cwd-scoped
+    function fzf_home_files
+        set -l file (
+            fd --type f --hidden --exclude .git --exclude node_modules . $HOME \
+                | fzf --preview 'bat --color=always --style=numbers --line-range=:80 {}' \
+                    --bind 'ctrl-/:toggle-preview'
+        )
+        and commandline -i -- $file
+    end
+    bind \cf fzf_home_files
+    bind -M insert \cf fzf_home_files
+
     # Abbrs
     abbr lg 'lazygit'
     abbr gd 'git diff'
@@ -45,12 +64,16 @@ if status is-interactive
     abbr la 'ls -a'
     abbr lla 'ls -la'
 
-    # Custom colors from Caelestia; skip in Orca/Cursor terminals so
+    # Custom colors from Caelestia; skip in Orca/Cursor/Ghostty terminals so
     # their own terminal themes are not overridden on new tabs.
-    if test "$TERM_PROGRAM" != "Orca"; and test "$TERM_PROGRAM" != "vscode"
-        cat ~/.local/state/caelestia/sequences.txt 2> /dev/null
+    if test "$TERM_PROGRAM" != "Orca"; and test "$TERM_PROGRAM" != "vscode"; and test "$TERM_PROGRAM" != "ghostty"
+        /bin/cat ~/.local/state/caelestia/sequences.txt 2> /dev/null
     end
 
     #GCUPS Stuff
     abbr -a ups 'upsc greencell@localhost | grep -E "battery.charge|ups.load|ups.status|input.voltage|output.voltage"'
 end
+
+# Android SDK tools
+set -gx ANDROID_HOME $HOME/Android/Sdk
+fish_add_path $ANDROID_HOME/platform-tools $ANDROID_HOME/emulator

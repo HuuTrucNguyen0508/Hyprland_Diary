@@ -14,7 +14,7 @@ caelestia shell -k; sleep .2; caelestia shell -d
 hyprctl reload
 ```
 
-Test: Ctrl+Alt+Delete → UI on left monitor → Logout (top button) → pixie-caelestia greeter, not a black screen.
+Test: Ctrl+Alt+Delete → UI on left monitor → Logout (top button) → the SDDM greeter (Folio since 2026-11-25), not a black screen.
 
 Greeter monitor layout: [login screen monitor mismatch](../login-screen-monitor-mismatch/).
 
@@ -22,7 +22,7 @@ Greeter monitor layout: [login screen monitor mismatch](../login-screen-monitor-
 |--------|--------|
 | WM | Hyprland 0.56 (Lua config) |
 | Shell | Caelestia (quickshell) |
-| Greeter | SDDM Wayland + `pixie-caelestia` |
+| Greeter | SDDM Wayland + `folio` (`pixie-caelestia` before 2026-11-25) |
 | Monitors | AW3426DW on DP-3, left/main; ASUS VG27WQ on DP-2, right (HDMI-A-1 before 2026-11-26) |
 
 ## How logout is wired
