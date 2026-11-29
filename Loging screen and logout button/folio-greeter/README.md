@@ -81,8 +81,8 @@ Preview without logging out (opens a window): `sddm-greeter-qt6 --test-mode --th
 
 These still exist after the switch and are easy to trip over.
 
-- **`caelestia-sddm-sync` in the wallpaper `postHook`** (`~/.config/caelestia/cli.json`). It still runs on every wallpaper change, finds `/usr/share/sddm/themes/folio` not writable, prints an error and exits 1 without writing anything. It does no harm but no good either; `folio-sddm-sync` does the real work. It can come out of the hook.
-- **That error tells you to "re-run caelestia-sddm-folio-setup". Don't.** `~/.local/bin/caelestia-sddm-folio-setup` is the October installer. It `rm -rf`s the theme folder, copies the source back in, and chowns the whole tree to your user, which undoes the code/data split above. Use `folio-sddm-setup` from Kainos Rice.
+- **`caelestia-sddm-sync` in the wallpaper `postHook`** (`~/.config/caelestia/cli.json`). Until 29 November 2026 it still ran on every wallpaper change, found `/usr/share/sddm/themes/folio` not writable, printed an error and exited 1 without writing anything. It was removed from the hook that day; `folio-sddm-sync` does the real work. The previous `cli.json` is kept as `cli.json.bak-sddm-posthook-2026-11-29`.
+- **If you run `caelestia-sddm-sync` by hand, its error tells you to "re-run caelestia-sddm-folio-setup". Don't.** `~/.local/bin/caelestia-sddm-folio-setup` is the October installer. It `rm -rf`s the theme folder, copies the source back in, and chowns the whole tree to your user, which undoes the code/data split above. Use `folio-sddm-setup` from Kainos Rice.
 - **`caelestia-sddm-sync.service`** is disabled and should stay that way.
 - **`/usr/share/sddm/themes/pixie-caelestia/`** is still user-owned on disk. SDDM no longer selects it and nothing updates it. Kainos Rice's setup deliberately does not touch it.
 

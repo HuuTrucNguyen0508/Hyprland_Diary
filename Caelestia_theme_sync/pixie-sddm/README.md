@@ -4,7 +4,7 @@ Keeps the SDDM login screen wallpaper and colours in sync with the desktop Caele
 
 Login greeter at `/usr/share/sddm/themes/pixie-caelestia/`.
 
-**Superseded on 2026-11-25** by [Folio](../../Loging%20screen%20and%20logout%20button/folio-greeter/). SDDM now selects `folio`, whose code is root-owned; `folio-sddm-sync.service` writes its palette and wallpaper to `/var/lib/folio-sddm/`. The `caelestia-sddm-sync` still called from the wallpaper `postHook` in `~/.config/caelestia/cli.json` can no longer write anything and exits with an error; do not follow its advice to re-run `caelestia-sddm-folio-setup`. The `pixie-caelestia` folder is still on disk but unused. The copies here of `caelestia-sddm-sync` and `10-wayland-matugen.conf` match the live files; `theme.conf` is the last one written to `pixie-caelestia`. The Pixie notes below describe the August setup.
+**Superseded on 2026-11-25** by [Folio](../../Loging%20screen%20and%20logout%20button/folio-greeter/). SDDM now selects `folio`, whose code is root-owned; `folio-sddm-sync.service` writes its palette and wallpaper to `/var/lib/folio-sddm/`. The wallpaper `postHook` in `~/.config/caelestia/cli.json` called `caelestia-sddm-sync` until 29 November 2026, when it was removed: with Folio's code root-owned it could no longer write anything and only exited with an error. If you run it by hand, do not follow its advice to re-run `caelestia-sddm-folio-setup`. The `pixie-caelestia` folder is still on disk but unused. The copies here of `caelestia-sddm-sync` and `10-wayland-matugen.conf` match the live files; `theme.conf` is the last one written to `pixie-caelestia`. The Pixie notes below describe the August setup.
 
 Not the Caelestia session drawer (that is Hyprland-only). Greeter monitor layout: [login screen monitor mismatch](../../Loging%20screen%20and%20logout%20button/login-screen-monitor-mismatch/). Session logout: [logout button](../../Loging%20screen%20and%20logout%20button/logout-button/).
 
@@ -66,7 +66,7 @@ systemctl --user enable --now caelestia-sddm-sync.service
 
 `ExecStart` is `caelestia-sddm-sync --watch`. Uses `inotifywait` on `scheme.json`, `path.txt`, and `current`.
 
-Wallpaper `postHook` also fires a one-shot sync next to the cursor script, so you do not wait on inotify alone.
+Wallpaper `postHook` also fired a one-shot sync next to the cursor script, so you did not wait on inotify alone (removed from the hook on 29 November 2026).
 
 ## Check
 

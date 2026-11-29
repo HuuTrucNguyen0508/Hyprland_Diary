@@ -1,6 +1,6 @@
 {
   "wallpaper": {
-    "postHook": "/home/theadenkingof/.local/bin/caelestia-cursor; /home/theadenkingof/.local/bin/caelestia-sddm-sync; /home/theadenkingof/.local/bin/caelestia-openrgb-sync"
+    "postHook": "/home/theadenkingof/.local/bin/caelestia-cursor; /home/theadenkingof/.local/bin/caelestia-openrgb-sync"
   },
   "toggles": {
     "music": {

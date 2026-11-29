@@ -43,10 +43,12 @@ Wallpaper change, via `~/.config/caelestia/cli.json`:
 ```json
 {
     "wallpaper": {
-        "postHook": "/home/theadenkingof/.local/bin/caelestia-cursor; /home/theadenkingof/.local/bin/caelestia-sddm-sync"
+        "postHook": "/home/theadenkingof/.local/bin/caelestia-cursor; /home/theadenkingof/.local/bin/caelestia-openrgb-sync"
     }
 }
 ```
+
+The hook also ran `caelestia-sddm-sync` until 29 November 2026; the login screen now syncs through [Folio](../../Loging%20screen%20and%20logout%20button/folio-greeter/) instead.
 
 Session start, in `~/.config/hypr/hyprland/execs.lua` after the stock cursor line:
 
