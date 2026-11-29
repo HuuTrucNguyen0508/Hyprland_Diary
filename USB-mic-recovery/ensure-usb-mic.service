@@ -1,0 +1,15 @@
+[Unit]
+Description=Ensure JMTek USB mic PipeWire capture source
+Documentation=file://%h/.local/bin/ensure-usb-mic
+After=wireplumber.service pipewire.service pipewire-pulse.service
+Wants=wireplumber.service
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/ensure-usb-mic
+RemainAfterExit=yes
+# Hub / PipeWire race at login; give ALSA a moment if the first pass is early
+ExecStartPre=/bin/sleep 3
+
+[Install]
+WantedBy=default.target

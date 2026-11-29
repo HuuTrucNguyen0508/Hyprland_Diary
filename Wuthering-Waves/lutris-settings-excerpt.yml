@@ -1,0 +1,17 @@
+# Snapshot with /home/<user> placeholder. Replace it before use.
+game:
+  exe: /mnt/games/Wuthering Waves/launcher.exe
+  prefix: /home/<user>/Games/wuwa-prefix
+  working_dir: /mnt/games/Wuthering Waves
+system:
+  env:
+    WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: --disable-gpu --disable-gpu-compositing
+  gamescope: false
+  gamescope_game_res: 1024x768
+  gamescope_output_res: 1024x768
+  gamescope_window_mode: ''
+  mangohud: false
+  prelaunch_command: /home/<user>/.local/bin/wuwa-launcher-keep-on-screen
+  prelaunch_wait: false
+wine:
+  version: DW-Proton Latest

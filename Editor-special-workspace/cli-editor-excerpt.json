@@ -1,0 +1,22 @@
+{
+    "toggles": {
+        "editor": {
+            "orca": {
+                "enable": false
+            },
+            "t3code": {
+                "enable": true,
+                "match": [
+                    {
+                        "class": "com.t3tools.T3Code"
+                    }
+                ],
+                "command": [
+                    "gtk-launch",
+                    "t3code-fork"
+                ],
+                "move": true
+            }
+        }
+    }
+}

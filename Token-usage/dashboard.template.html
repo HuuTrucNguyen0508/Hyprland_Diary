@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Token consumption · Last 24 hours</title>
+<style>
+:root{color-scheme:light dark;--report-bg:#20272e;--report-fg:#e8eef4;--report-muted:#acbac7;--report-border:#455360;--report-card:#29333d;--report-primary:#86b6e0;--report-c1:#79acd9;--report-c2:#ad9cda;--report-c3:#90b793;--report-c4:#d4ab75;--report-c5:#d191a6;--report-c6:#81bdbb}
+*{box-sizing:border-box}body{margin:0;background:var(--background,var(--report-bg));color:var(--foreground,var(--report-fg));font-family:var(--font-sans,"Segoe UI",Candara,Arial,sans-serif);font-size:14px;line-height:1.5}main{max-width:1100px;margin:auto;padding:8px 0 16px}h1{font-size:29px;line-height:1.15;letter-spacing:-.7px;margin:0 0 9px;font-weight:650}h2{font-size:18px;margin:0;font-weight:600}p{margin:0}.muted{color:var(--muted-foreground,var(--report-muted))}.dates{font-size:13px}.stats{display:grid;grid-template-columns:1.35fr 1fr 1fr;gap:16px;margin:25px 0 22px}.stat{border-left:2px solid var(--border,var(--report-border));padding-left:14px}.stat:first-child{border-color:var(--chart-1)}.stat .number{font-size:30px;font-weight:600;letter-spacing:-.8px;line-height:1.25;font-variant-numeric:tabular-nums}.stat .label{font-size:12px;color:var(--muted-foreground,var(--report-muted));margin-top:4px}.controls{display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin-bottom:24px}label{display:flex;flex-direction:column;gap:5px;color:var(--muted-foreground,var(--report-muted));font-size:12px;flex:1;min-width:130px}select,button{font:inherit;color:var(--foreground,var(--report-fg));background:var(--card,var(--report-card));border:1px solid var(--border,var(--report-border));border-radius:6px;padding:8px 10px}select{width:100%;font-size:13px}button{cursor:pointer;font-size:13px}button:hover{border-color:var(--primary,var(--report-primary))}button:focus-visible,select:focus-visible,summary:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--primary,var(--report-primary));outline-offset:3px}button.export{height:37px}.section-head{display:flex;align-items:baseline;gap:10px;justify-content:space-between;margin-bottom:9px}.chart{width:100%;height:245px;display:block;overflow:visible}.chart text{fill:var(--muted-foreground,var(--report-muted));font-family:var(--font-sans,"Segoe UI",Candara,Arial,sans-serif);font-size:11px}.chart .grid{stroke:var(--border,var(--report-border));stroke-width:1;opacity:.6}.hour{cursor:pointer}.hour:hover .hit,.hour:focus .hit{fill:var(--foreground,var(--report-fg));opacity:.08}.legend{display:flex;gap:8px 18px;flex-wrap:wrap;font-size:12px;margin:6px 0 14px;color:var(--muted-foreground,var(--report-muted))}.dot{width:9px;height:9px;display:inline-block;border-radius:2px;margin-right:7px;flex-shrink:0}.hour-detail{min-height:44px;background:var(--card,var(--report-card));border-radius:6px;padding:10px 12px;font-size:12px;margin-bottom:27px}.hour-detail strong{font-weight:600}.hour-detail .items{display:flex;flex-wrap:wrap;gap:4px 18px;margin-top:5px}.rankings{margin-bottom:24px}.project-row{padding:12px 0;border-bottom:1px solid var(--border,var(--report-border))}.project-top{display:flex;justify-content:space-between;gap:14px;align-items:baseline;margin-bottom:7px}.project-name{font-weight:550;overflow-wrap:anywhere}.project-numbers{white-space:nowrap;font-variant-numeric:tabular-nums;font-size:14px}.project-numbers small{font-size:12px;color:var(--muted-foreground,var(--report-muted));display:inline-block;min-width:44px;text-align:right;margin-left:10px}.track{height:6px;background:var(--card,var(--report-card));border-radius:2px;overflow:hidden}.fill{height:100%;border-radius:2px}.project-meta{font-size:12px;color:var(--muted-foreground,var(--report-muted));margin-top:6px;display:flex;gap:5px 17px;flex-wrap:wrap}.provider-summary{display:flex;gap:20px;flex-wrap:wrap;font-size:13px;margin-bottom:23px}.provider-summary strong{font-variant-numeric:tabular-nums;font-weight:600;margin-left:6px}details{border-top:1px solid var(--border,var(--report-border));padding:13px 0;font-size:12px}summary{cursor:pointer;color:var(--foreground,var(--report-fg));font-size:13px}details p{margin:10px 0;color:var(--muted-foreground,var(--report-muted));max-width:78ch}code{font-size:12px}.table-wrap{overflow:auto;margin-top:12px}table{width:100%;border-collapse:collapse;white-space:nowrap;font-size:12px}th,td{text-align:right;padding:8px 12px;border-bottom:1px solid var(--border,var(--report-border));font-variant-numeric:tabular-nums}th:first-child,td:first-child{text-align:left;padding-left:0}th{color:var(--muted-foreground,var(--report-muted));font-weight:500}.footnote{font-size:12px;color:var(--muted-foreground,var(--report-muted));margin-top:12px}.empty{padding:40px 0;text-align:center;color:var(--muted-foreground,var(--report-muted))}
+@media(prefers-color-scheme:light){:root{--report-bg:#f4f7fa;--report-fg:#243340;--report-muted:#526371;--report-border:#c5d0da;--report-card:#e8eef4;--report-primary:#2a6597;--report-c1:#397fb6;--report-c2:#8165ad;--report-c3:#4b8555;--report-c4:#a27632;--report-c5:#b26381;--report-c6:#3b8785}}
+@media(max-width:470px){h1{font-size:25px}.stats{gap:9px}.stat{padding-left:9px}.stat .number{font-size:25px}.stat .label{font-size:11px}.controls{gap:9px}label{min-width:140px}button.export{margin-left:auto}.section-head{display:block}.section-head .muted{font-size:12px;margin-top:3px}.project-numbers{font-size:13px}.project-numbers small{margin-left:5px;min-width:38px}.project-name{font-size:13px}.chart text{font-size:12px}}
+@media print{select,button{display:none}details{break-inside:avoid}body{color:#111;background:#fff}.muted,.footnote{color:#555}}
+</style>
+</head>
+<body><main>
+<h1>Token consumption</h1>
+<p class="dates muted" id="window"></p>
+<div class="stats" aria-live="polite">
+ <div class="stat"><div class="number" id="total">0</div><div class="label" id="metric-label">Recorded tokens</div></div>
+ <div class="stat"><div class="number" id="cached-share">0%</div><div class="label">Input served from cache</div></div>
+ <div class="stat"><div class="number" id="project-count">0</div><div class="label" id="count-label">Projects with usage</div></div>
+</div>
+<div class="controls">
+ <label>Provider<select id="provider"><option value="all">All providers</option></select></label>
+ <label>Project<select id="project"><option value="all">All projects</option></select></label>
+ <label>Tokens<select id="metric"><option value="total">All tokens</option><option value="fresh">Uncached input + output</option><option value="input">All input</option><option value="cached">Cached input</option><option value="output">Output</option></select></label>
+ <button type="button" class="export" id="export">Export CSV</button>
+</div>
+<section aria-labelledby="timeline-heading">
+ <div class="section-head"><h2 id="timeline-heading">Usage over time</h2><span class="muted" style="font-size:12px" id="chart-caption">One bar per hour</span></div>
+ <svg id="chart" class="chart" role="img" aria-label="Hourly token consumption by project"></svg>
+ <div class="legend" id="legend"></div>
+ <div class="hour-detail" id="hour-detail" aria-live="polite">Select an hour to see its project breakdown.</div>
+</section>
+<section class="rankings" aria-labelledby="project-heading">
+ <div class="section-head"><h2 id="project-heading">By project</h2><span class="muted" style="font-size:12px">Share of selected tokens</span></div>
+ <div id="rankings"></div>
+</section>
+<div class="provider-summary" id="provider-summary"></div>
+<details><summary>Exact token counts</summary><div class="table-wrap"><table><thead><tr><th scope="col">Project</th><th scope="col">Total</th><th scope="col">Input</th><th scope="col">Cached input</th><th scope="col">Cache writes</th><th scope="col">Output</th><th scope="col">Requests</th></tr></thead><tbody id="table"></tbody></table></div></details>
+<details><summary>How this was counted</summary>
+ <p>This is a snapshot of local Codex Pro, Codex Plus, and Claude logs for the 24 hours shown above. Usage is attributed to each session's working directory, matched to T3 project roots when available. Sessions that cross midnight or started earlier contribute only usage recorded inside this window.</p>
+ <p>All tokens = all input + output. Cached input is part of input. For Claude, all input includes ordinary input, cache reads, and cache writes. The uncached view subtracts cache reads from the total. Reasoning and thinking tokens are already included in output and are never added again.</p>
+ <p>Codex usage comes from changes in cumulative token counters. Repeated counter snapshots and replayed events are removed. Claude message IDs are deduplicated across repeated content blocks, keeping the largest recorded counters for each message.</p>
+ <p>Each bar spans one hour starting at the window's exact start minute. Timestamps reflect when usage was logged, so a request that crosses a boundary is assigned to the hour containing its record. Request counts mean distinct usage records and can include retries or internal model calls.</p>
+ <p>These are recorded token volumes, not subscription quota percentages or bills. Requests without usage, unavailable histories, other machines, web chat, and Cursor usage are outside this report. No token estimates are added for failed requests.</p>
+ <p id="coverage"></p><p id="quota"></p>
+ <p>To generate a new snapshot locally, run <code>python Token-usage/generate.py</code> from the diary repository. This HTML works offline and sends no data anywhere.</p>
+</details>
+<p class="footnote" id="note"></p>
+</main>
+<script id="usage-data" type="application/json">__USAGE_DATA__</script>
+<script>
+'use strict';
+const data=JSON.parse(document.getElementById('usage-data').textContent);
+const $=id=>document.getElementById(id),num=n=>new Intl.NumberFormat('en-GB').format(Math.round(n));
+const compact=n=>n>=1e6?(n/1e6).toFixed(2)+'M':n>=1000?(n/1000).toFixed(1)+'k':num(n);
+const pct=n=>n>0&&n<0.001?'<0.1%':(n*100).toFixed(1)+'%';
+const date=(s,opts)=>new Intl.DateTimeFormat('en-GB',{timeZone:data.timezone,...opts}).format(new Date(s));
+const full=s=>date(s,{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit'});
+const hour=s=>date(s,{hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+const keys=['total','input','cached','written','output','reasoning','requests'];
+const zero=()=>Object.fromEntries(keys.map(k=>[k,0]));
+const sum=rows=>rows.reduce((a,c)=>{keys.forEach(k=>a[k]+=c[k]||0);return a},zero());
+const value=r=>$('metric').value==='fresh'?r.total-r.cached:r[$('metric').value];
+const escape=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const colors=Object.fromEntries([...data.projects].sort((a,b)=>sum(data.cells.filter(c=>c.project===b)).total-sum(data.cells.filter(c=>c.project===a)).total).map((p,i)=>[p,'var(--chart-'+(i%6+1)+',var(--report-c'+(i%6+1)+'))']));
+let selectedHour=null,currentRows=[];
+$('window').textContent=full(data.start)+' to '+full(data.end)+' · Europe/Paris · 24 hours';
+for(const provider of data.providers)$('provider').add(new Option(provider,provider));
+for(const project of data.projects)$('project').add(new Option(project,project));
+function filtered(){return data.cells.filter(c=>($('provider').value==='all'||c.provider===$('provider').value)&&($('project').value==='all'||c.project===$('project').value));}
+function breakdown(rows){return [...new Set(rows.map(c=>c.project))].map(project=>({project,...sum(rows.filter(c=>c.project===project))})).sort((a,b)=>value(b)-value(a));}
+function showHour(i){
+ selectedHour=i;const rows=breakdown(currentRows.filter(c=>c.hour===i));const start=new Date(data.hours[i]),end=new Date(+start+3600000);const total=sum(rows);
+ $('hour-detail').innerHTML='<strong>'+escape(date(start.toISOString(),{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}))+' to '+escape(hour(end.toISOString()))+'</strong><span class="muted"> · '+num(value(total))+' selected tokens</span><div class="items">'+(rows.filter(r=>value(r)>0).map(r=>'<span><span class="dot" style="background:'+colors[r.project]+'"></span>'+escape(r.project)+' '+num(value(r))+'</span>').join('')||'<span class="muted">No recorded usage in this hour for these filters.</span>')+'</div>';
+}
+function renderChart(projects){
+ const svg=$('chart'),width=Math.max(300,svg.clientWidth),height=245,left=44,right=6,top=15,bottom=34,plotH=height-top-bottom,plotW=width-left-right,step=plotW/24;
+ const totals=data.hours.map((_,i)=>value(sum(currentRows.filter(c=>c.hour===i))));const max=Math.max(1,...totals);const magnitude=10**Math.floor(Math.log10(max));const ceiling=Math.ceil(max/magnitude)*magnitude;
+ svg.setAttribute('viewBox','0 0 '+width+' '+height);let content='<title>Hourly token consumption by project. Select a bar for exact counts.</title>';
+ for(let i=0;i<=4;i++){const n=ceiling*i/4,y=top+plotH-plotH*i/4;content+='<line class="grid" x1="'+left+'" x2="'+(width-right)+'" y1="'+y+'" y2="'+y+'"/><text x="'+(left-6)+'" y="'+(y+4)+'" text-anchor="end">'+compact(n)+'</text>';}
+ for(let i=0;i<24;i++){
+  const x=left+i*step,barW=Math.max(3,step-4);let y=top+plotH;
+  content+='<g class="hour" tabindex="0" role="button" data-hour="'+i+'" aria-label="'+escape(hour(data.hours[i]))+', '+num(totals[i])+' selected tokens"><title>'+escape(hour(data.hours[i]))+' · '+num(totals[i])+' tokens</title><rect class="hit" x="'+x+'" y="'+top+'" width="'+step+'" height="'+plotH+'" fill="transparent"/>';
+  for(const p of projects){const n=value(sum(currentRows.filter(c=>c.hour===i&&c.project===p.project))),h=n/ceiling*plotH;y-=h;if(h>0)content+='<rect x="'+(x+2)+'" y="'+y+'" width="'+barW+'" height="'+h+'" fill="'+colors[p.project]+'"/>';}
+  content+='</g>';
+  const interval=width<450?6:4;
+  if(i%interval===0)content+='<text x="'+(x+step/2)+'" y="'+(height-10)+'" text-anchor="middle">'+hour(data.hours[i])+'</text>';
+ }
+ content+='<text x="'+(width-right)+'" y="'+(height-10)+'" text-anchor="end">'+hour(data.end)+'</text>';svg.innerHTML=content;
+ svg.querySelectorAll('.hour').forEach(g=>{g.addEventListener('click',()=>showHour(+g.dataset.hour));g.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();showHour(+g.dataset.hour)}})});
+ $('legend').innerHTML=projects.filter(p=>value(p)>0).map(p=>'<span><span class="dot" style="background:'+colors[p.project]+'"></span>'+escape(p.project)+'</span>').join('');
+}
+function render(){
+ currentRows=filtered();const totals=sum(currentRows),projects=breakdown(currentRows),total=value(totals),active=projects.filter(p=>value(p)>0);
+ $('total').textContent=compact(total);$('total').title=num(total)+' tokens';$('metric-label').textContent=$('metric').selectedOptions[0].text+' · '+num(totals.requests)+' requests';
+ $('cached-share').textContent=totals.input?pct(totals.cached/totals.input):'0%';$('project-count').textContent=num(active.length);$('count-label').textContent=active.length===1?'Project with usage':'Projects with usage';
+ $('rankings').innerHTML=projects.length?projects.map(p=>{
+  const selectedProviders=[...new Set(currentRows.filter(r=>r.project===p.project).map(r=>r.provider))];const sessions=data.sessions.filter(s=>s.project===p.project&&selectedProviders.includes(s.provider)).reduce((n,s)=>n+s.count,0);
+  return '<div class="project-row"><div class="project-top"><span class="project-name"><span class="dot" style="background:'+colors[p.project]+'"></span>'+escape(p.project)+'</span><span class="project-numbers" title="'+num(value(p))+' tokens">'+compact(value(p))+'<small>'+escape(pct(total?value(p)/total:0))+'</small></span></div><div class="track"><div class="fill" style="background:'+colors[p.project]+';width:'+(total?value(p)/total*100:0)+'%"></div></div><div class="project-meta"><span>'+selectedProviders.join(' / ')+'</span><span>'+num(p.requests)+' requests across '+num(sessions)+' sessions</span><span>'+escape(pct(p.input?p.cached/p.input:0))+' input cached</span></div></div>';
+ }).join(''):'<p class="empty">No recorded usage for these filters.</p>';
+ $('table').innerHTML=projects.map(p=>'<tr><th scope="row">'+escape(p.project)+'</th>'+['total','input','cached','written','output','requests'].map(k=>'<td>'+num(p[k])+'</td>').join('')+'</tr>').join('');
+ $('provider-summary').innerHTML=data.providers.filter(p=>currentRows.some(r=>r.provider===p)).map(p=>'<span>'+escape(p)+'<strong>'+compact(value(sum(currentRows.filter(r=>r.provider===p))))+'</strong></span>').join('');
+ $('chart-caption').textContent='24 hourly bars · '+$('metric').selectedOptions[0].text.toLowerCase();
+ renderChart(projects);if(selectedHour!==null)showHour(selectedHour);
+ $('note').textContent='Snapshot of local logs. All tokens includes cached input; use the token filter to view uncached usage.';
+}
+['provider','project','metric'].forEach(id=>$(id).addEventListener('change',render));
+$('export').addEventListener('click',()=>{const cols=['hour_start_utc','project','provider',...keys];const lines=[cols.join(','),...currentRows.map(c=>[data.hours[c.hour],c.project,c.provider,...keys.map(k=>c[k])].map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(','))];const url=URL.createObjectURL(new Blob(['\uFEFF'+lines.join('\r\n')],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='token-usage-last-24h.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)});
+const d=data.diagnostics;$('coverage').textContent='Scanned '+num(d.codex_files_scanned||0)+' Codex files and '+num(d.claude_files_scanned||0)+' Claude files. Removed '+num(d.codex_repeated_snapshots||0)+' repeated Codex snapshots and '+num(d.claude_duplicate_message_blocks||0)+' duplicate Claude message blocks. '+num(d.claude_zero_usage_messages||0)+' Claude message records had zero reported usage.';
+if(data.quota){const q=data.quota,limits=q.limits;const weekly=[limits.primary,limits.secondary].find(w=>w&&w.window_minutes===10080);$('quota').textContent=weekly?'Latest Codex Pro weekly quota telemetry: '+weekly.used_percent+'% used, recorded '+full(q.at)+'. This percentage cannot be inferred from token totals.':'';}
+render();let timer;window.addEventListener('resize',()=>{clearTimeout(timer);timer=setTimeout(render,100)});
+console.log(JSON.stringify({check:'report loaded',projects:data.projects.length,providers:data.providers,totals:data.totals,window:[data.start,data.end]}));
+</script></body></html>

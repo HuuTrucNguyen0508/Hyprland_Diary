@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+# Recover JMTek USB mic (ME6 / 0c76:5866) when PipeWire loses the capture
+# node after a boot race or USB hub re-enumerate on bus 1-5.
+set -euo pipefail
+
+CARD='alsa_card.usb-ME6_2866_721_MS_-3.7db_USB_AUDIO-00'
+SOURCE='alsa_input.usb-ME6_2866_721_MS_-3.7db_USB_AUDIO-00.mono-fallback'
+PROFILE='input:mono-fallback'
+MAX_WAIT_SEC="${ENSURE_USB_MIC_WAIT:-45}"
+RETRY_SLEEP=1
+
+have_source() {
+  pactl list short sources 2>/dev/null | awk '{print $2}' | grep -qx "$SOURCE"
+}
+
+have_card() {
+  pactl list short cards 2>/dev/null | awk '{print $2}' | grep -qx "$CARD"
+}
+
+wait_for_card() {
+  local i=0
+  while (( i < MAX_WAIT_SEC )); do
+    if have_card; then
+      return 0
+    fi
+    sleep "$RETRY_SLEEP"
+    (( i += RETRY_SLEEP )) || true
+  done
+  echo "ensure-usb-mic: card $CARD not seen after ${MAX_WAIT_SEC}s" >&2
+  return 1
+}
+
+ensure_source() {
+  if have_source; then
+    pactl set-default-source "$SOURCE" 2>/dev/null || true
+    echo "ensure-usb-mic: source already present"
+    return 0
+  fi
+
+  echo "ensure-usb-mic: cycling profile on $CARD"
+  pactl set-card-profile "$CARD" off || true
+  sleep 1
+  pactl set-card-profile "$CARD" "$PROFILE"
+
+  local i=0
+  while (( i < 10 )); do
+    if have_source; then
+      pactl set-default-source "$SOURCE"
+      echo "ensure-usb-mic: restored $SOURCE"
+      return 0
+    fi
+    sleep "$RETRY_SLEEP"
+    (( i += RETRY_SLEEP )) || true
+  done
+
+  echo "ensure-usb-mic: failed to create $SOURCE" >&2
+  return 1
+}
+
+wait_for_card
+ensure_source

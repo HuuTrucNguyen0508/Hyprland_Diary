@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+# ACE-safe CPU/IO priority boost for Wuthering Waves.
+# No LD_PRELOAD, no Steam launch options, no injection into the game.
+#
+# Usage: wuwa-boost [nice_level] [reapply_seconds]
+# Example: wuwa-boost -10 2
+#
+# Needs membership in a group that allows negative nice (this host: @audio → -11).
+
+set -euo pipefail
+
+nice_level="${1:--10}"
+interval="${2:-2}"
+app_id="3513350"
+shipping_pat='Client-Win64-Shipping'
+
+if ! [[ "$nice_level" =~ ^-?[0-9]+$ ]]; then
+  echo "nice_level must be an integer (e.g. -10)" >&2
+  exit 1
+fi
+
+if (( nice_level < -11 )); then
+  echo "Refusing nice < -11 (audio group floor on this box is -11)." >&2
+  exit 1
+fi
+
+pids_for_app() {
+  local pid envf
+  for pid in /proc/[0-9]*; do
+    envf="$pid/environ"
+    [[ -r "$envf" ]] || continue
+    if tr '\0' '\n' <"$envf" 2>/dev/null | grep -qx "SteamGameId=${app_id}"; then
+      basename "$pid"
+    fi
+  done
+}
+
+boost_pid() {
+  local pid="$1"
+  renice -n "$nice_level" -p "$pid" >/dev/null 2>&1 || true
+  ionice -c 2 -n 0 -p "$pid" >/dev/null 2>&1 || true
+}
+
+echo "Waiting for Wuthering Waves (SteamApp ${app_id})..."
+echo "Target nice=${nice_level}, reapply every ${interval}s. Ctrl+C to stop (nice sticks until exit)."
+
+while ! pgrep -f "$shipping_pat" >/dev/null 2>&1; do
+  sleep 1
+done
+
+shipping_pid="$(pgrep -f "$shipping_pat" | head -1)"
+echo "Shipping pid ${shipping_pid}; boosting Proton tree for ${app_id}."
+
+boosted=0
+while pgrep -f "$shipping_pat" >/dev/null 2>&1; do
+  mapfile -t pids < <(pids_for_app | sort -u)
+  # Fallback if environ match misses (race / sandbox): at least hit shipping.
+  if ((${#pids[@]} == 0)); then
+    mapfile -t pids < <(pgrep -f "$shipping_pat" || true)
+  fi
+  for pid in "${pids[@]}"; do
+    [[ -d "/proc/$pid" ]] || continue
+    boost_pid "$pid"
+  done
+  if (( boosted == 0 && ${#pids[@]} > 0 )); then
+    echo "Boosted ${#pids[@]} pid(s): ${pids[*]}"
+    ps -o pid,ni,cls,pri,comm -p "$(IFS=,; echo "${pids[*]}")" 2>/dev/null || true
+    boosted=1
+  fi
+  sleep "$interval"
+done
+
+echo "Game exited; boost watcher done."
