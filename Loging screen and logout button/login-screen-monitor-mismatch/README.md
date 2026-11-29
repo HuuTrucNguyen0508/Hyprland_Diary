@@ -52,8 +52,10 @@ Things that do not help on Wayland SDDM:
 
 | Monitor | Position | Priority | Role |
 |---------|----------|----------|------|
-| DP-3 | `(0,0)` | 1 | Left / primary |
-| HDMI-A-1 | `(2560,0)` | 2 | Right / secondary |
+| DP-3, AW3426DW (Nov 2026) | `(0,0)` | 1 | Left / primary |
+| DP-2, VG27WQ (Nov 2026) | `(3440,0)` | 2 | Right / secondary |
+
+In August the same table was DP-3 (the ASUS, then) at `(0,0)` and HDMI-A-1 (a 1080p Samsung) at `(2560,0)`.
 
 Installed at:
 
@@ -70,7 +72,7 @@ Staged copy:
 
 ### Rebuilding the file for new monitors
 
-KWin matches each `outputs` entry by `edidIdentifier` and `edidHash`, then `connectorName`. `edidHash` is the MD5 of the raw EDID, and `edidIdentifier` is `<PNP id> <product code> <serial> <week> <year> 0` decoded from it. Both come from sysfs without root:
+KWin matches each `outputs` entry by `edidIdentifier` and `edidHash`, then `connectorName`. `edidHash` is the MD5 of the raw EDID, and `edidIdentifier` is `<PNP id> <product code> <serial> <week> <year> <model year>` decoded from it. The model year is 0 for both monitors here, so the snippet prints a literal 0. KWin can match on a unique `edidIdentifier` alone, so a wrong hash is not always visible at the greeter, but keep both correct. Both come from sysfs without root:
 
 ```bash
 for c in /sys/class/drm/card1-*; do [ "$(wc -c < "$c/edid")" -gt 0 ] && echo "${c##*/card1-} $(md5sum < "$c/edid" | cut -c1-32)"; done   # sysfs reports size 0, so test -s does not work
