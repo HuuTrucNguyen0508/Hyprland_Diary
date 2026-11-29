@@ -94,7 +94,7 @@ Caelestia picks colours from the wallpaper. These entries hook other apps into `
 | --------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
 | [Login screen monitor mismatch](./Loging%20screen%20and%20logout%20button/login-screen-monitor-mismatch/) | Password UI on the wrong physical monitor |
 | [Logout button](./Loging%20screen%20and%20logout%20button/logout-button/)                                 | Logout → black screen instead of greeter  |
-| [Administrative dialogs](./Loging%20screen%20and%20logout%20button/authentication-on-right-monitor/) | Place Polkit password prompts on HDMI-A-1 |
+| [Administrative dialogs](./Loging%20screen%20and%20logout%20button/authentication-on-right-monitor/) | Place Polkit password prompts on the right monitor (ASUS) |
 
 
 ### Other
@@ -102,7 +102,7 @@ Caelestia picks colours from the wallpaper. These entries hook other apps into `
 
 | Folder                                            | Read if you want to…                                  |
 | ------------------------------------------------- | ----------------------------------------------------- |
-| [Helium hypr layout](./Helium-hypr-layout/)       | Vertical tabs left on DP-3, right on HDMI-A-1 when Helium moves |
+| [Helium hypr layout](./Helium-hypr-layout/)       | Vertical tabs left on the AW, right on the ASUS when Helium moves |
 | [Caelestia launcher (Flow-style)](./Caelestia-launcher-flow/) | Super launcher with files, calc, windows, PATH runner, URLs |
 | [Caelestia shell after updates](./Caelestia-shell-after-updates/) | Rebuild AUR quickshell-git or libcava when a Qt or library update breaks the bar |
 | [Bluetooth rfkill toggle](./Bluetooth-rfkill-toggle/) | Soft-blocked MediaTek BT and Caelestia switches that cannot power it back on |

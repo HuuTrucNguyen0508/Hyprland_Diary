@@ -23,7 +23,7 @@ Greeter monitor layout: [login screen monitor mismatch](../login-screen-monitor-
 | WM | Hyprland 0.56 (Lua config) |
 | Shell | Caelestia (quickshell) |
 | Greeter | SDDM Wayland + `pixie-caelestia` |
-| Monitors | DP-3 left/main; HDMI-A-1 right |
+| Monitors | AW3426DW on DP-3, left/main; ASUS VG27WQ on DP-2, right (HDMI-A-1 before 2026-11-26) |
 
 ## How logout is wired
 
@@ -78,7 +78,7 @@ Session drawer stuck to whichever monitor had focus. Focus HDMI → Logout on th
 
 ### Always open session on DP-3
 
-`~/.config/hypr/variables.lua`: `sessionMonitor = "DP-3"`
+`~/.config/hypr/variables.lua`: `sessionMonitor = "desc:Dell Inc. AW3426DW H16NYH4"` (by description, so the AW keeps the drawer whatever port it is on)
 
 `~/.config/hypr/hyprland/keybinds.lua`:
 
@@ -89,16 +89,21 @@ create_bind(vars.kbSession, function()
 end)
 ```
 
-Disable session on HDMI: `~/.config/caelestia/monitors/HDMI-A-1/shell.json` → `"session": { "enabled": false }`
+Disable session on the right monitor: `~/.config/caelestia/monitors/DP-2/shell.json` → `"session": { "enabled": false }`. Caelestia names this folder after the connector, not the description. Once the Samsung on `HDMI-A-1` was replaced, the overrides sat in a `HDMI-A-1/` folder that matched no screen, so the ASUS got the default bar, OSD and session drawer until the folder was renamed to `DP-2/` on 29 November. Check after any cable move:
+
+```bash
+ls ~/.config/caelestia/monitors/
+hyprctl monitors -j | jq -r '.[].name'
+```
 
 ## Config map
 
 | Concern | Path |
 |---------|------|
-| Session keybind + focus DP-3 | `~/.config/hypr/hyprland/keybinds.lua`, `~/.config/hypr/variables.lua` |
+| Session keybind + focus the AW | `~/.config/hypr/hyprland/keybinds.lua`, `~/.config/hypr/variables.lua` |
 | Logout / shutdown / reboot / hibernate | `~/.config/caelestia/shell.json` → `session.commands.*` |
 | Helium polite quit before power actions | `~/.local/bin/graceful-quit-helium` |
-| Disable session on HDMI | `~/.config/caelestia/monitors/HDMI-A-1/shell.json` |
+| Disable session on the right monitor | `~/.config/caelestia/monitors/DP-2/shell.json` |
 
 ## Pitfalls
 
@@ -115,7 +120,7 @@ Disable session on HDMI: `~/.config/caelestia/monitors/HDMI-A-1/shell.json` → 
 | `variables.lua` | `~/.config/hypr/variables.lua` |
 | `hypr-vars.lua` | `~/.config/caelestia/hypr-vars.lua` |
 | `keybinds.lua` | `~/.config/hypr/hyprland/keybinds.lua` |
-| `HDMI-A-1-shell.json` | `~/.config/caelestia/monitors/HDMI-A-1/shell.json` |
+| `DP-2-shell.json` | `~/.config/caelestia/monitors/DP-2/shell.json` |
 
 ## Related
 

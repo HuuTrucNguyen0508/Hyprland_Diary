@@ -3,8 +3,8 @@
   "debounce_ms": 300,
   "poll_seconds": 1.0,
   "monitors": {
-    "DP-2": { "layout": "vertical", "side": "left" },
-    "DP-3": { "layout": "vertical", "side": "right" }
+    "desc:Dell Inc. AW3426DW H16NYH4": { "layout": "vertical", "side": "left" },
+    "desc:ASUSTek COMPUTER INC VG27WQ S6LMDW006081": { "layout": "vertical", "side": "right" }
   },
   "fallback": { "layout": "vertical", "side": "left" }
 }

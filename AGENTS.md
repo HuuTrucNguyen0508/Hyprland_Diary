@@ -3,7 +3,7 @@
 - Wants token consumption visualizations as mobile-friendly HTML. Check phone-width layouts, keep charts and text readable, use touch-friendly controls, and prevent page-wide horizontal scrolling.
 - Unslop is always on: follow `~/.agents/skills/unslop/SKILL.md`. Machine-global rule at `~/.cursor/rules/unslop.mdc` (`alwaysApply`) so it applies in every workspace; project rule in this repo is backup.
 - Wants practical, command-level troubleshooting from logs and config before recommendations, not high-level theory.
-- Wants administrative password prompts as desktop dialogs on the right monitor, `HDMI-A-1`. Use `pkexec` for authorized privileged commands when authentication is needed, rather than stopping after noninteractive sudo fails. Polkit dialogs are floated, centered, and pinned there by `authentication-on-hdmi` in `~/.config/caelestia/hypr-user.lua`.
+- Wants administrative password prompts as desktop dialogs on the right monitor, the ASUS VG27WQ (`DP-2`, matched by `desc:`). Use `pkexec` for authorized privileged commands when authentication is needed, rather than stopping after noninteractive sudo fails. Polkit dialogs are floated, centered, and pinned there by `authentication-on-right` in `~/.config/caelestia/hypr-user.lua`.
 - Avoids heavy always-on Python monitor stacks for the TURZX smart screen; wants low CPU for always-on hardware (smart screen, sensors, and similar). Fine with a lightweight custom PIL dashboard (~1s refresh) or something non-Python.
 - Prefers letterbox scaling and integer pixel nudges for TURZX layout. Fractional offsets hit dead zones and jump.
 - Prefers Caelestia's live dynamic scheme to drive TURZX colours, Cursor theme, Zen Browser UI, and the SDDM greeter wallpaper + palette. No separate fixed themes.

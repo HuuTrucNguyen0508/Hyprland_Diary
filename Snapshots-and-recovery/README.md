@@ -98,5 +98,5 @@ sudo mount -o subvolid=5 /dev/sda2 /mnt && ls -d /mnt/@backup.* && sudo umount /
 
 ## Related
 
-- [Administrative dialogs](../Loging%20screen%20and%20logout%20button/authentication-on-right-monitor/) explains why every root step here was a Polkit prompt on HDMI-A-1.
+- [Administrative dialogs](../Loging%20screen%20and%20logout%20button/authentication-on-right-monitor/) explains why every root step here was a Polkit prompt on the right monitor.
 - [Wuthering Waves](../Wuthering-Waves/) also deals with keeping heavy work off the machine while a game runs.

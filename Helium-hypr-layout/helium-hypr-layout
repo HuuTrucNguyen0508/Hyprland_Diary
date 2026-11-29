@@ -45,8 +45,8 @@ def load_config() -> dict[str, Any]:
         "debug_port": DEFAULT_PORT,
         "debounce_ms": 300,
         "monitors": {
-            "DP-2": {"layout": "vertical", "side": "left"},
-            "DP-3": {"layout": "vertical", "side": "right"},
+            "desc:Dell Inc. AW3426DW H16NYH4": {"layout": "vertical", "side": "left"},
+            "desc:ASUSTek COMPUTER INC VG27WQ S6LMDW006081": {"layout": "vertical", "side": "right"},
         },
         "fallback": {"layout": "vertical", "side": "left"},
     }
@@ -129,8 +129,9 @@ def hyprctl_json(command: str) -> Any:
     return json.loads(b"".join(chunks).decode())
 
 
-def monitor_name_by_id() -> dict[int, str]:
-    return {int(m["id"]): str(m["name"]) for m in hyprctl_json("monitors")}
+def monitor_name_by_id() -> dict[int, tuple[str, str]]:
+    """Monitor id -> (connector name, "desc:<description>") so config keys can use either."""
+    return {int(m["id"]): (str(m["name"]), f"desc:{m.get('description', '')}") for m in hyprctl_json("monitors")}
 
 
 def helium_targets(cfg: dict[str, Any]) -> list[tuple[str, int, bool]]:
@@ -147,10 +148,10 @@ def helium_targets(cfg: dict[str, Any]) -> list[tuple[str, int, bool]]:
             continue
         mid = client.get("monitor")
         try:
-            mon_name = mons[int(mid)]
+            mon_name, mon_desc = mons[int(mid)]
         except Exception:
             continue
-        layout, right = resolve_target(monitors.get(mon_name, fallback), fallback)
+        layout, right = resolve_target(monitors.get(mon_desc) or monitors.get(mon_name, fallback), fallback)
         focus = client.get("focusHistoryID")
         focus_id = int(focus) if isinstance(focus, int) else 999
         rows.append((focus_id, mon_name, layout, right))

@@ -1,6 +1,6 @@
 # Helium layout follows Hyprland monitors
 
-Sep 2026, updated Nov 2026. Vertical tabs on both screens: left strip on DP-2, right strip on DP-3. If the strip stays on the wrong side after a move, the helper probably died or Helium was launched without CDP.
+Sep 2026, updated Nov 2026. Vertical tabs on both screens: left strip on the Alienware AW3426DW (left, DP-3), right strip on the ASUS VG27WQ (right, DP-2). Config keys match monitors by `desc:` so a cable swap does not flip the sides; a bare connector name still works as a key. If the strip stays on the wrong side after a move, the helper probably died or Helium was launched without CDP.
 
 ## Start here
 
@@ -9,10 +9,10 @@ Helium stores layout in profile-wide prefs (`helium.browser.layout` and
 moves and sets both over Chromium DevTools on localhost.
 
 
-| Monitor                                | Layout   | Tab side |
-| -------------------------------------- | -------- | -------- |
-| `DP-2` (left, Dell AW3426DW 3440×1440) | vertical | left     |
-| `DP-3` (right, ASUS VG27WQ 1440p)      | vertical | right    |
+| Monitor (config key)                                         | Connector now    | Layout   | Tab side |
+| ------------------------------------------------------------ | ---------------- | -------- | -------- |
+| `desc:Dell Inc. AW3426DW H16NYH4` (left, 3440×1440)          | DP-3             | vertical | left     |
+| `desc:ASUSTek COMPUTER INC VG27WQ S6LMDW006081` (right, 1440p) | DP-2           | vertical | right    |
 
 
 ```bash
@@ -32,11 +32,11 @@ systemctl --user restart helium-hypr-layout.service
 
 Don't start the daemon with `--daemon &` from a terminal. On 2026-11-06 an instance started that way died with its shell and the strip stopped following moves, with no log anywhere. If systemd's copy of the signature is stale (Hyprland restarted inside the same user session), the script falls back to the newest live socket under `$XDG_RUNTIME_DIR/hypr/`.
 
-Sanity check: move Helium DP-2 ↔ DP-3 and watch:
+Sanity check: move Helium between the two screens and watch:
 
 ```bash
 journalctl --user -u helium-hypr-layout -f
-# expect: DP-2 -> vertical/left / DP-3 -> vertical/right
+# expect: AW (DP-3) -> vertical/left / ASUS (DP-2) -> vertical/right
 ```
 
 `Default/Preferences` on disk lags: Chromium flushes it lazily, so check the journal line, not the file.

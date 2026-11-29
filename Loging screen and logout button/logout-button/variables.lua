@@ -42,7 +42,7 @@ return {
 
     -- Window styling
     windowOpacity              = 0.95,
-    windowRounding             = 15,
+    windowRounding             = 14,
     windowBorderSize           = 1,
     activeWindowBorderColour   = "rgba(" .. scheme.primary .. "e6)",
     inactiveWindowBorderColour = "rgba(" .. scheme.onSurfaceVariant .. "11)",
@@ -136,7 +136,7 @@ return {
     kbLauncher                 = "SUPER + SUPER_L",
     kbSession                  = "CTRL + ALT + Delete",
     -- Session drawer opens on the focused monitor's right edge; pin to main left screen
-    sessionMonitor             = "DP-3",
+    sessionMonitor             = "desc:Dell Inc. AW3426DW H16NYH4",
     kbShowSidebar              = "SUPER + N",
     kbClearNotifs              = "CTRL + ALT + C",
     kbShowPanels               = "SUPER + K",
