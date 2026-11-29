@@ -533,7 +533,7 @@ class DashboardRenderer:
         p = self.palette
         self._rounded_rect(draw, (x, y, x + w, y + h), 14, p.panel, p.panel_border)
         draw.text((x + 14, y + 10), "STORAGE", font=self._fonts["label"], fill=p.text)
-        volumes = [stats.ssd, stats.nvme, stats.hdd]
+        volumes = [stats.ssd, stats.nvme, stats.games]
         row_y = y + 46
         step = max(56, (h - 54) // len(volumes))
         for volume in volumes:

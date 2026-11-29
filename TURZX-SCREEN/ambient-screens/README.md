@@ -4,6 +4,8 @@ Terminal apps on the USB panel (weathr, weatherspect, asciiquarium). This is how
 
 Code still sits in `~/Documents/dashboard` (`ambient_cycle.py`, `term_capture.py`, peek scripts) if you want it later. `dashboard.py` no longer imports it.
 
+The `renderer.py` snapshot was narrowly refreshed in October 2026 to read `stats.games` instead of the removed `stats.hdd` field. Current storage paths and the collector excerpt are in [host-engine-refresh](../host-engine-refresh/#storage-card-update). This does not re-enable ambient views.
+
 ## Start here
 
 **Normal day now:** stats cards at 1 Hz. `Super+Shift+F` overlays Fast.com gauges, then cards return.

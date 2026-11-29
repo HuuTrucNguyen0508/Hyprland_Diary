@@ -47,6 +47,20 @@ Fingerprint skips USB when unchanged: scheme identity, speedtest fields, clock m
 
 Wire size stays **800×1280**: `CONTENT_ROTATE = 0`, `Orientation.LANDSCAPE`, stock library `ROTATE_270`. Do not skip library rotate. [Process](../Process/) explains why.
 
+## Storage card update
+
+The October 2026 snapshot replaces the former HDD row with `GAMES`. Live `stats.py` tracks `SSD` at `/`, `NVMe` at `/mnt/nvme`, and `GAMES` at `/mnt/games`; `renderer.py` reads `stats.games`. On 8 October, `GAMES` was the NTFS partition `/dev/nvme0n1p3`, mounted through `fuseblk`. It is a partition label, not a claim about a separate physical HDD.
+
+The collector requires each configured path to be an actual mountpoint. A directory left on its parent filesystem returns `mounted=False`, which avoids showing the parent disk's capacity as the missing volume. Check the mount before changing a dashboard label:
+
+```bash
+findmnt -T /mnt/games -o TARGET,SOURCE,FSTYPE
+lsblk -no NAME,LABEL,FSTYPE /dev/nvme0n1p3
+rg -n 'STORAGE_VOLUMES|stats.games|games=self' ~/Documents/dashboard/stats.py ~/Documents/dashboard/renderer.py
+```
+
+[storage-stats-excerpt.py](storage-stats-excerpt.py) preserves the storage mapping, field, mount check, and usage read as separate excerpts. It is not a complete module. The renderer snapshot now matches the live renderer exactly; no service restart was needed for the diary update.
+
 ## Shared top plate
 
 CPU, GPU, RAM, and the picture card share one rounded plate with vertical dividers. Four separate cards used to share a bottom edge; H.264 turned that into a full-width line through the sparklines.
@@ -96,6 +110,7 @@ Spike notes and probes: [refresh-upgrade-spike](../refresh-upgrade-spike/).
 | USB reconnect / GPU throttle | `~/Documents/dashboard/usb_guard.py` |
 | Dirty / busy | `~/Documents/dashboard/frame_dirty.py` |
 | Layout | `~/Documents/dashboard/renderer.py` |
+| Storage collector | `~/Documents/dashboard/stats.py` |
 | Orientation | `~/Documents/dashboard/turzx_screen.py` |
 | Speedtest state | `~/Documents/dashboard/speedtest_state.py` |
 | Ambient / capture / game mode (unused) | [ambient-screens](../ambient-screens/) |
@@ -111,7 +126,8 @@ Spike notes and probes: [refresh-upgrade-spike](../refresh-upgrade-spike/).
 | `dashboard.py` | Loop (stats + speedtest) |
 | `usb_guard.py` | USB settle + GPU-load interval |
 | `frame_dirty.py` | Fingerprint + scheme burst |
-| `renderer.py` | Stats layout (`render_terminal` unused) |
+| `renderer.py` | Stats layout (`render_terminal` unused); October GAMES field |
+| `storage-stats-excerpt.py` | October storage mapping and mount handling; excerpt only |
 | `ambient_cycle.py` | Old ambient rotation (unused) |
 | `term_capture.py` | `script` capture (unused) |
 | `game_mode.py` | Game detection (unused) |
