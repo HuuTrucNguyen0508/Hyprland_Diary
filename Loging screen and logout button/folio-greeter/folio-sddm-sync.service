@@ -1,0 +1,17 @@
+[Unit]
+Description=Sync Caelestia palette and wallpaper to Folio SDDM data
+After=graphical-session.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/folio-sddm-sync --watch
+Restart=on-failure
+RestartSec=10
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/folio-sddm
+UMask=0022
+
+[Install]
+WantedBy=default.target

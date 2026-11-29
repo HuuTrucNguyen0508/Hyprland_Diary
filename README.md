@@ -94,6 +94,7 @@ Caelestia picks colours from the wallpaper. These entries hook other apps into `
 | --------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
 | [Login screen monitor mismatch](./Loging%20screen%20and%20logout%20button/login-screen-monitor-mismatch/) | Password UI on the wrong physical monitor |
 | [Logout button](./Loging%20screen%20and%20logout%20button/logout-button/)                                 | Logout → black screen instead of greeter  |
+| [Folio greeter](./Loging%20screen%20and%20logout%20button/folio-greeter/) | SDDM theme that follows the Caelestia wallpaper and colours, with root-owned code and user-owned data |
 | [Administrative dialogs](./Loging%20screen%20and%20logout%20button/authentication-on-right-monitor/) | Place Polkit password prompts on the right monitor (ASUS) |
 
 

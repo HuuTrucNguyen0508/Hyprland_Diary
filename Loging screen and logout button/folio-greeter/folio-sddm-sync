@@ -1,0 +1,179 @@
+#!/usr/bin/env python3
+"""Publish Caelestia's palette, a decoded JPEG and the greeter's face (folio or nyx) for SDDM."""
+
+import argparse
+import fcntl
+import io
+import json
+import os
+from pathlib import Path
+import re
+import sys
+import tempfile
+import time
+import warnings
+
+from PIL import Image, ImageOps, ImageStat
+
+# rice_style.py (the shell's style rule, read from files) sits next to this script in the repo,
+# or in the data dir once nyx-apps has installed it. Without it the greeter stays Folio.
+sys.dont_write_bytecode = True
+sys.path[:0] = [str(d) for d in (Path(__file__).resolve().parent,
+                                 Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share") / "kainos-rice")
+                if (d / "rice_style.py").is_file()]
+try:
+    from rice_style import active_style
+except Exception:  # a broken optional module must not stop palette publication
+    active_style = None
+
+
+ROLES = (
+    "surface", "surfaceContainer", "onSurface", "outline", "outlineVariant",
+    "primary", "error", "term1", "inverseSurface", "inverseOnSurface",
+)
+
+
+def wallpaper(state):
+    current = state / "wallpaper/current"
+    if current.is_file():
+        return current.resolve(strict=True)
+    return Path((state / "wallpaper/path.txt").read_text().strip()).resolve(strict=True)
+
+
+def palette(state):
+    scheme = json.loads((state / "scheme.json").read_text())
+    if not isinstance(scheme, dict) or scheme.get("mode") not in ("light", "dark"):
+        raise ValueError("scheme mode must be light or dark")
+    colours = scheme.get("colours")
+    if not isinstance(colours, dict):
+        raise ValueError("scheme colours must be an object")
+    result = {"mode": scheme["mode"]}
+    for key in ROLES:
+        value = colours.get(key)
+        if not isinstance(value, str) or not re.fullmatch(r"#?[0-9a-fA-F]{6}", value):
+            raise ValueError(f"missing or invalid colour {key}")
+        result[key] = "#" + value.lstrip("#").lower()
+    return result
+
+
+def shell_style():
+    """The style the shell draws, or "none" when it cannot be read."""
+    try:
+        return active_style() if active_style else "none"
+    except Exception:  # an unreadable style keeps Folio; it must never stop the palette sync
+        return "none"
+
+
+def face(mode, style):
+    """The greeter's face: Nyx is dark only, so a light scheme (or any other style) shows Folio."""
+    return "nyx" if style == "nyx" and mode == "dark" else "folio"
+
+
+def keyboard_layout(path):
+    """The first XkbLayout systemd-localed wrote, which the greeter's KWin (--locale1) uses."""
+    try:
+        text = path.read_text()
+    except (OSError, UnicodeError):
+        return ""
+    match = re.search(r'^\s*Option\s+"XkbLayout"\s+"([^"]*)"', text, re.MULTILINE)
+    first = match.group(1).split(",")[0].strip().lower() if match else ""
+    return first if re.fullmatch(r"[a-z][a-z0-9_-]{0,15}", first) else ""
+
+
+def background(path):
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", Image.DecompressionBombWarning)
+        with Image.open(path) as source:
+            image = ImageOps.exif_transpose(source).convert("RGB")
+    # Match PreserveAspectCrop at Folio's 1920x1080 design size, then sample the clock region.
+    screen = ImageOps.fit(image, (1920, 1080), method=Image.Resampling.LANCZOS)
+    clock = screen.crop((76, 64, 776, 304))
+    luminance = ImageStat.Stat(clock.convert("L")).mean[0] / 255
+    output = io.BytesIO()
+    image.save(output, format="JPEG", quality=95)
+    return output.getvalue(), luminance
+
+
+def staged_file(data, payload):
+    fd, name = tempfile.mkstemp(prefix=".folio-", dir=data)
+    try:
+        with os.fdopen(fd, "wb") as stream:
+            stream.write(payload)
+            stream.flush()
+            os.fchmod(stream.fileno(), 0o644)
+            os.fsync(stream.fileno())
+    except BaseException:
+        os.unlink(name)
+        raise
+    return Path(name)
+
+
+def sync_once(state, data, keyboard, style):
+    values = palette(state)
+    jpeg, luminance = background(wallpaper(state))
+    values.update(background=(data / "background.jpg").as_uri(),
+                  clockLuminance=f"{luminance:.6f}", use24HourClock="true",
+                  style=face(values["mode"], style), keyboardLayout=keyboard_layout(keyboard))
+    conf = "[General]\n" + "".join(f"{key}={value}\n" for key, value in values.items())
+    pending = []
+    try:
+        pending.append(staged_file(data, jpeg))
+        pending.append(staged_file(data, conf.encode()))
+        os.replace(pending[0], data / "background.jpg")
+        os.replace(pending[1], data / "palette.conf")
+    finally:
+        for path in pending:
+            path.unlink(missing_ok=True)
+    print(f"folio-sddm-sync: published {data} clockLuminance={luminance:.6f} style={values['style']}", flush=True)
+
+
+def fingerprint(state, keyboard):
+    paths = [state / "scheme.json", state / "wallpaper/path.txt", state / "wallpaper/current",
+             wallpaper(state), keyboard]
+    return tuple((str(path), path.stat().st_ino, path.stat().st_mtime_ns, path.stat().st_size)
+                 if path.exists() else (str(path), None) for path in paths)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--state-dir", type=Path,
+                        default=Path(os.environ.get("XDG_STATE_HOME", str(Path.home() / ".local/state"))) / "caelestia")
+    parser.add_argument("--data-dir", type=Path, default=Path("/var/lib/folio-sddm"))
+    parser.add_argument("--keyboard-config", type=Path, default=Path("/etc/X11/xorg.conf.d/00-keyboard.conf"),
+                        help="systemd-localed's X11 keyboard file, read for the greeter's layout chip")
+    parser.add_argument("--watch", action="store_true", help="poll for changes; exit on any sync failure")
+    parser.add_argument("--interval", type=float, default=2, help="watch interval in seconds, at least 0.1")
+    args = parser.parse_args()
+    if args.interval < 0.1 or not args.interval < float("inf"):
+        parser.error("--interval must be finite and at least 0.1")
+    data = args.data_dir.absolute()
+    try:
+        lock = os.open(data, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            if os.fstat(lock).st_uid != os.getuid():
+                raise ValueError("data directory must be owned by the sync user; run setup first")
+            previous = None
+            while True:
+                fcntl.flock(lock, fcntl.LOCK_EX)
+                try:
+                    style = shell_style()
+                    current = (fingerprint(args.state_dir, args.keyboard_config), style)
+                    if previous != current:
+                        sync_once(args.state_dir, data, args.keyboard_config, style)
+                        previous = current
+                finally:
+                    fcntl.flock(lock, fcntl.LOCK_UN)
+                if not args.watch:
+                    return 0
+                time.sleep(args.interval)
+        finally:
+            os.close(lock)
+    except (OSError, ValueError, Image.DecompressionBombError, Image.DecompressionBombWarning) as error:
+        print(f"folio-sddm-sync: {error}", file=sys.stderr, flush=True)
+        return 1
+    except KeyboardInterrupt:
+        return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

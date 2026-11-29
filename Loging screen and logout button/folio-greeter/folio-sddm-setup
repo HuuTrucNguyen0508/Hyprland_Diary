@@ -1,0 +1,215 @@
+#!/usr/bin/env python3
+"""Install root-owned Folio code and separate writable data, or restore a backup."""
+
+import argparse
+import configparser
+import ctypes
+from datetime import datetime, timezone
+import fcntl
+import json
+import os
+from pathlib import Path
+import pwd
+import shlex
+import shutil
+import stat
+import sys
+import tempfile
+
+
+def exchange(left, right):
+    libc = ctypes.CDLL(None, use_errno=True)
+    rename = libc.renameat2
+    rename.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint]
+    rename.restype = ctypes.c_int
+    if rename(-100, os.fsencode(left), -100, os.fsencode(right), 2) != 0:
+        error = ctypes.get_errno()
+        raise OSError(error, os.strerror(error), f"{left} <-> {right}")
+
+
+def trusted_directory(path, live):
+    if not path.exists() and not path.is_symlink():
+        trusted_directory(path.parent, live)
+        path.mkdir(mode=0o755)
+    info = path.lstat()
+    if not stat.S_ISDIR(info.st_mode):
+        raise ValueError(f"expected a directory without symlinks: {path}")
+    if live and (info.st_uid != 0 or info.st_mode & 0o022):
+        raise ValueError(f"expected a root-owned directory without group/other write access: {path}")
+    if path != path.parent:
+        trusted_directory(path.parent, live)
+
+
+def atomic_write(path, content, mode=0o644):
+    fd, name = tempfile.mkstemp(prefix=".folio-", dir=path.parent)
+    try:
+        with os.fdopen(fd, "wb") as stream:
+            stream.write(content)
+            stream.flush()
+            os.fchmod(stream.fileno(), mode)
+            os.fsync(stream.fileno())
+        os.replace(name, path)
+    finally:
+        Path(name).unlink(missing_ok=True)
+
+
+def rollback(backup, root):
+    trusted_directory(backup, root == Path("/"))
+    record = json.loads((backup / "manifest.json").read_text())
+    if record["root"] != str(root):
+        raise ValueError("backup belongs to a different --root")
+    if record.get("rolledBack"):
+        print("folio-sddm-setup: backup already restored")
+        return
+    theme = root / "usr/share/sddm/themes/folio"
+    dropin = root / "etc/sddm.conf.d/90-folio.conf"
+    marker = theme / ".folio-install-id"
+    current_theme = marker.is_file() and not marker.is_symlink() and marker.read_text() == backup.name
+    current_dropin = dropin.is_file() and dropin.read_text() == record["newDropin"]
+    if not current_theme:
+        raise ValueError("theme has changed since this backup; roll back newer installations first")
+    if not current_dropin and (dropin.read_bytes() if dropin.exists() else None) != (
+            (backup / "dropin").read_bytes() if record["hadDropin"] else None):
+        raise ValueError("drop-in has changed since this backup; refusing to overwrite it")
+    if current_dropin:
+        if record["hadDropin"]:
+            atomic_write(dropin, (backup / "dropin").read_bytes(), record["dropinMode"])
+        else:
+            dropin.unlink()
+    if record["hadTheme"]:
+        exchange(backup / "theme", theme)
+    else:
+        os.rename(theme, backup / "removed-theme")
+    record["rolledBack"] = True
+    atomic_write(backup / "manifest.json", json.dumps(record).encode(), 0o600)
+    print(f"folio-sddm-setup: restored {backup}; data retained")
+
+
+def install(args, root):
+    live = root == Path("/")
+    user = args.user or os.environ.get("SUDO_USER")
+    if not user:
+        raise ValueError("specify --user or run through sudo as your desktop user")
+    account = pwd.getpwuid(int(user)) if user.isdecimal() else pwd.getpwnam(user)
+    if account.pw_uid == 0:
+        raise ValueError("the sync user must not be root")
+    source = args.source.absolute()
+    files = list(source.rglob("*"))
+    if not files or not (source / "Main.qml").is_file():
+        raise ValueError(f"missing Folio theme: {source}")
+    if source.is_symlink() or any(p.is_symlink() or not (p.is_dir() or p.is_file()) for p in files):
+        raise ValueError("theme source must contain only regular files and directories")
+    if (source / "theme.conf.user").exists():
+        raise ValueError("theme source must not supply a user override")
+    themes = root / "usr/share/sddm/themes"
+    configs = root / "etc/sddm.conf.d"
+    data = root / "var/lib/folio-sddm"
+    for parent in (themes, configs, data.parent):
+        trusted_directory(parent, live)
+    if data.exists() or data.is_symlink():
+        info = data.lstat()
+        if not stat.S_ISDIR(info.st_mode) or info.st_uid != account.pw_uid or stat.S_IMODE(info.st_mode) != 0o755:
+            raise ValueError(f"existing data directory must be owned by {account.pw_name} with mode 0755, without symlinks: {data}")
+    theme = themes / "folio"
+    dropin = configs / "90-folio.conf"
+    if theme.is_symlink() or (theme.exists() and not theme.is_dir()):
+        raise ValueError("existing theme must be a directory without symlinks")
+    if dropin.is_symlink() or (dropin.exists() and not dropin.is_file()):
+        raise ValueError("existing drop-in must be a regular file without symlinks")
+    main_conf = root / "etc/sddm.conf"
+    if main_conf.is_file():
+        config = configparser.ConfigParser(interpolation=None, strict=False)
+        config.read(main_conf)
+        current = config.get("Theme", "Current", fallback="folio")
+        if current != "folio":
+            raise ValueError(f"{main_conf} overrides drop-ins with Current={current}; resolve this manually before installing")
+    backups = themes / ".folio-backups"
+    trusted_directory(backups, live)
+    backups.chmod(0o700)
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S.%fZ")
+    backup = Path(tempfile.mkdtemp(prefix=stamp + "-", dir=backups))
+    staged = backup / "theme"
+    shutil.copytree(source, staged)
+    (staged / ".folio-install-id").write_text(backup.name)
+    (staged / "theme.conf.user").symlink_to(data / "palette.conf")
+    ownership = [f"chown -R --no-dereference 0:0 {shlex.quote(str(staged))}",
+                 f"chown {account.pw_uid}:{account.pw_gid} {shlex.quote(str(data))}"]
+    if os.geteuid() == 0:
+        for path in [staged, *staged.rglob("*")]:
+            os.chown(path, 0, 0, follow_symlinks=False)
+    else:
+        for command in ownership:
+            print(f"folio-sddm-setup: unprivileged rehearsal, would run {command}")
+    for path in [staged, *staged.rglob("*")]:
+        if not path.is_symlink():
+            path.chmod(0o755 if path.is_dir() else 0o644)
+    (backup / "ownership.txt").write_text("\n".join(ownership) + "\n")
+    shutil.copyfile(Path(__file__), backup / "rollback-helper")
+    (backup / "rollback-helper").chmod(0o700)
+    new_dropin = f"# Folio install {backup.name}\n[Theme]\nCurrent=folio\n"
+    record = {"root": str(root), "hadTheme": theme.exists(), "hadDropin": dropin.exists(),
+              "newDropin": new_dropin, "dropinMode": stat.S_IMODE(dropin.stat().st_mode) if dropin.exists() else 0o644}
+    if record["hadDropin"]:
+        shutil.copyfile(dropin, backup / "dropin")
+    atomic_write(backup / "manifest.json", json.dumps(record).encode(), 0o600)
+    command = [str(backup / "rollback-helper"), "--root", str(root), "--rollback", str(backup)]
+    if live:
+        command.insert(0, "sudo")
+    print(f"Rollback command: {shlex.join(command)}", flush=True)
+    if not data.exists():
+        data.mkdir(mode=0o755)
+        if os.geteuid() == 0:
+            os.chown(data, account.pw_uid, account.pw_gid)
+    swapped = False
+    try:
+        if record["hadTheme"]:
+            exchange(staged, theme)
+        else:
+            os.rename(staged, theme)
+        swapped = True
+        atomic_write(dropin, new_dropin.encode())
+    except BaseException:
+        if swapped:
+            rollback(backup, root)
+        raise
+    print(f"folio-sddm-setup: installed {theme}; backup {backup}")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--root", type=Path, default=Path("/"), help="alternate filesystem root for safe rehearsals")
+    parser.add_argument("--user", help="desktop user name or numeric UID; defaults to SUDO_USER")
+    parser.add_argument("--source", type=Path, default=Path(__file__).resolve().parents[1] / "sddm/folio")
+    parser.add_argument("--rollback", type=Path, help="restore a backup printed by setup, newest first")
+    args = parser.parse_args()
+    root = args.root.absolute()
+    if ".." in root.parts:
+        parser.error("--root must not contain '..'")
+    if not str(root).strip("/"):
+        root = Path("/")
+    if root == Path("/") and os.geteuid() != 0:
+        parser.error("live installation requires sudo; use --root for an unprivileged rehearsal")
+    os.umask(0o022)
+    try:
+        themes = root / "usr/share/sddm/themes"
+        trusted_directory(themes, root == Path("/"))
+        fd = os.open(themes, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            if args.rollback:
+                backup = args.rollback.absolute()
+                if backup.parent != themes / ".folio-backups":
+                    raise ValueError("backup must be inside this root's .folio-backups directory")
+                rollback(backup, root)
+            else:
+                install(args, root)
+        finally:
+            os.close(fd)
+        return 0
+    except (OSError, ValueError, KeyError, configparser.Error) as error:
+        print(f"folio-sddm-setup: {error}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
