@@ -96,7 +96,15 @@ def discover():
     s.settimeout(0.3)
     packet = coap_get_packet("/sys/dev/info")
     for i in range(1, 255):
-        s.sendto(packet, (f"{prefix}.{i}", 5683))
+        # Hosts without an ARP entry hold their packet in the send buffer while
+        # the kernel resolves them; once it fills, sendto times out. Wait for
+        # the buffer to drain once, then skip that host rather than give up.
+        for attempt in range(2):
+            try:
+                s.sendto(packet, (f"{prefix}.{i}", 5683))
+                break
+            except OSError:
+                time.sleep(0.5)
     end = time.time() + 3
     while time.time() < end:
         try:
