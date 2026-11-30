@@ -1,0 +1,86 @@
+# Sleepy fox "Now Loading..." loop. Frames come from make_frames.py.
+# The script plugin redraws at 50 Hz; the clip runs at 20 fps.
+
+FRAME_COUNT = 27;
+CLIP_FPS = 20;
+REFRESH_HZ = 50;
+
+# Cream of the source clip (240, 228, 197); text matches the "zzz" brown.
+Window.SetBackgroundTopColor(0.941, 0.894, 0.773);
+Window.SetBackgroundBottomColor(0.941, 0.894, 0.773);
+TEXT_R = 0.38; TEXT_G = 0.24; TEXT_B = 0.20;
+
+for (i = 0; i < FRAME_COUNT; i++)
+  frames[i] = Image("frame-" + i + ".png");
+
+fox = Sprite(frames[0]);
+fox.SetZ(10);
+tick = 0;
+shown = 0;
+
+message = Sprite();
+message.SetZ(20);
+prompt = Sprite();
+prompt.SetZ(20);
+entry = Sprite();
+entry.SetZ(20);
+
+# Every display is centred inside the largest one, so the window centre is
+# the centre of each monitor.
+fun place() {
+  global.cx = Window.GetX() + Window.GetWidth() / 2;
+  global.cy = Window.GetY() + Window.GetHeight() / 2;
+  fox.SetX(cx - frames[0].GetWidth() / 2);
+  fox.SetY(cy - frames[0].GetHeight() / 2);
+  global.text_top = cy + frames[0].GetHeight() / 2 + 24;
+}
+place();
+
+fun centre_text(sprite, image, y) {
+  sprite.SetImage(image);
+  sprite.SetX(cx - image.GetWidth() / 2);
+  sprite.SetY(y);
+  sprite.SetOpacity(1);
+}
+
+fun refresh_callback() {
+  tick++;
+  frame = Math.Int(tick * CLIP_FPS / REFRESH_HZ) % FRAME_COUNT;
+  if (frame != shown) {
+    fox.SetImage(frames[frame]);
+    shown = frame;
+  }
+}
+Plymouth.SetRefreshFunction(refresh_callback);
+Plymouth.SetDisplayHotplugFunction(place);
+
+fun message_callback(text) {
+  centre_text(message, Image.Text(text, TEXT_R, TEXT_G, TEXT_B), text_top + 80);
+}
+Plymouth.SetDisplayMessageFunction(message_callback);
+
+fun hide_message_callback(text) {
+  message.SetOpacity(0);
+}
+Plymouth.SetHideMessageFunction(hide_message_callback);
+
+fun password_callback(text, bullets) {
+  dots = "";
+  for (i = 0; i < bullets; i++)
+    dots += "•";
+  centre_text(prompt, Image.Text(text, TEXT_R, TEXT_G, TEXT_B), text_top);
+  centre_text(entry, Image.Text(dots + " ", TEXT_R, TEXT_G, TEXT_B), text_top + 36);
+}
+Plymouth.SetDisplayPasswordFunction(password_callback);
+
+fun question_callback(text, answer) {
+  centre_text(prompt, Image.Text(text, TEXT_R, TEXT_G, TEXT_B), text_top);
+  centre_text(entry, Image.Text(answer + " ", TEXT_R, TEXT_G, TEXT_B), text_top + 36);
+}
+Plymouth.SetDisplayQuestionFunction(question_callback);
+
+fun normal_callback() {
+  prompt.SetOpacity(0);
+  entry.SetOpacity(0);
+}
+Plymouth.SetDisplayNormalFunction(normal_callback);
