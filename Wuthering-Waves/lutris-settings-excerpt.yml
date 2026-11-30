@@ -10,8 +10,8 @@ system:
   gamescope_game_res: 1024x768
   gamescope_output_res: 1024x768
   gamescope_window_mode: ''
-  mangohud: false
-  prelaunch_command: /home/<user>/.local/bin/wuwa-launcher-keep-on-screen
-  prelaunch_wait: false
+  mangohud: true
+  prelaunch_command: /home/<user>/.local/bin/wuwa-launcher-prelaunch
+  prelaunch_wait: true
 wine:
   version: DW-Proton Latest

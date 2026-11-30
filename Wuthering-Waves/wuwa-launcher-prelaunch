@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+set -euo pipefail
+# Lutris waits for the rendering fix, then the existing window keeper runs alone.
+"/mnt/games/Wuthering Waves/webview2-workaround.sh"
+"/home/theadenkingof/.local/bin/wuwa-launcher-keep-on-screen" </dev/null >/dev/null 2>&1 &

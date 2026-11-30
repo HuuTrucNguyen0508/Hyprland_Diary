@@ -110,7 +110,7 @@ Caelestia picks colours from the wallpaper. These entries hook other apps into `
 | [Orca theme + Caelestia](./Orca-ide-theme-error/) | Fish shell overriding Orca/Cursor terminal background |
 | [Editor special workspace](./Editor-special-workspace/) | Toggle T3 Code with Super+C; current replacement for Orca |
 | [USB mic recovery](./USB-mic-recovery/) | Restore JMTek mono capture after a PipeWire or USB race |
-| [Wuthering Waves](./Wuthering-Waves/) | Separate Steam play settings from the Lutris Kuro launcher and its window fix |
+| [Wuthering Waves](./Wuthering-Waves/) | Playing from the shared Windows install through Lutris, the black-launcher patch and the launcher window fix |
 | [Snapshots and recovery](./Snapshots-and-recovery/) | Roll back a bad update and undo it; Limine boot copy, patched cachyos-recovery, Docker outside `@` |
 | [Local token report](./Token-usage/) | Generate a private offline report from the preceding 24 hours of usage logs |
 | [Philips air purifier](./Philips-air-purifier/) | Control a Philips 3-in-1 purifier, fan and heater over local CoAP from an `Alt+F3` popup with a swing dial |

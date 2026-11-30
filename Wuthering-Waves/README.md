@@ -1,81 +1,97 @@
-# Wuthering Waves: Steam play and the Kuro launcher
+# Wuthering Waves: Lutris play from the Windows install, and the Kuro launcher
 
 ## Start here
 
-This records a CachyOS/Hyprland setup for Wuthering Waves and the separate Wine launcher. September 2026 work kept game launch settings simple and fixed a Kuro launcher window that Wine moved off the left edge of the main display.
+This is for anyone running Wuthering Waves on CachyOS/Hyprland from the same install a Windows dual boot uses, through Lutris. It covers where the game lives, the two fixes the Kuro launcher needs under Wine (black window, window drifting off screen), and what to leave alone while the game runs.
 
-The live configuration was checked on 8 October. Steam still selects `proton-cachyos-slr` for app `3513350` and has empty launch options. The previous Steam manifest and Proton prefix are absent from their recorded paths, so this entry does not claim the Steam game is currently installed or working there. Lutris still points at the Kuro client on `/mnt/games/Wuthering Waves` with the placement helper enabled.
+Since 26 November 2026 the game is no longer on Steam. The Steam copy was unstable on Linux, so the one install is the Windows 11 side's, on the shared NTFS partition, and Linux runs it through Lutris. Everything Steam-specific from September and October (app `3513350`, empty launch options, `wuwa-boost`) is retired; see [Retired: the Steam setup](#retired-the-steam-setup).
 
-## Keep the two launch paths separate
+Checked against the live config on 30 November 2026, with the game not running.
 
-| Path | Recorded purpose | Configuration |
-|---|---|---|
-| Steam app `3513350` | Game play on the SATA SSD's native btrfs filesystem | Empty launch options; `proton-cachyos-slr` selected |
-| Lutris `wuwa-client` | Open the Kuro launcher when needed | DW-Proton Latest; Gamescope and MangoHud disabled; nonblocking prelaunch helper |
+## Where things are
 
-The previous Steam path was `~/.local/share/Steam/steamapps/common/Wuthering Waves`, with prefix `~/.local/share/Steam/steamapps/compatdata/3513350/pfx`. Only the game directory remains at the first path during this check. The Lutris prefix is `~/Games/wuwa-prefix`. `/mnt/games` is `/dev/nvme0n1p3`, label `GAMES`, mounted as NTFS through `fuseblk`; it is not the btrfs Steam location.
+| Piece | Where |
+|---|---|
+| Lutris game | `wuwa-client`, runner Wine, version DW-Proton Latest, prefix `~/Games/wuwa-prefix` |
+| Kuro launcher | `/mnt/games/Wuthering Waves/launcher.exe` (versioned launcher folders such as `3.1.0.1/` next to it) |
+| Game client | `/mnt/games/Wuthering Waves UHD/Wuthering Waves Game/Client/Binaries/Win64/Client-Win64-Shipping.exe` (about 137 GB) |
+| Partition | `/mnt/games` is `nvme0n1p3`, label `GAMES`, Windows `E:`. The prefix maps `E:` to it (`dosdevices/e:` → `/mnt/games`) |
+| Filesystem | `ntfs3` since 27 November 2026, falling back to `ntfs-3g` (`fuseblk`) at boot if Windows left the volume dirty. `games-ntfs3 status` says which one is active |
 
-Local troubleshooting established a preference for empty Steam launch options with ACE, the game's anti-cheat. Keep MangoHud and other injected overlays or launch wrappers out of this setup. The external helpers below use process statistics and scheduler priorities. Their existence does not establish compatibility with future anti-cheat updates or a measurable FPS gain.
+The game stays on NTFS because Windows plays the same files. Linux-only games go on the btrfs `/mnt/fast` instead.
 
-## Launcher window placement
+Wine under ntfs3 cannot load compressed `.exe` or `.dll` files (`mmap(write) compressed not supported`). If a game update ever ships compressed files, decompress them from Windows (`compact /u`) or run `games-ntfs3 revert` to go back to ntfs-3g.
 
-The live Hyprland rules match `steam_app_default` with title `Wuthering Waves`, or class `launcher_main.exe`. They float, center, and pin the window on `DP-3`. Wine can move the window again after mapping, so a one-time center rule was insufficient.
+## Launching
 
-Lutris starts `~/.local/bin/wuwa-launcher-keep-on-screen` before launch without waiting for it to finish. For 120 seconds it polls clients every 0.2 seconds. It recenters matching windows if less than 60% of their area overlaps `DP-3`, or their left edge is within 40 pixels of that monitor's left edge. It focuses the monitor and matching window while correcting placement.
+Lutris runs [`wuwa-launcher-prelaunch`](wuwa-launcher-prelaunch) first and waits for it (`prelaunch_wait: true`). It does two things:
+
+1. Runs [`webview2-workaround.sh`](webview2-workaround.sh) to fix the black launcher (below). This has to finish before the launcher starts, which is why Lutris waits.
+2. Starts [`wuwa-launcher-keep-on-screen`](wuwa-launcher-keep-on-screen) in the background and returns, so the launcher can open while it watches.
+
+Lutris also sets `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--disable-gpu --disable-gpu-compositing` and has MangoHud on. Gamescope is off: under gamescope the launcher gets no Hyprland surface, so the rules below can't place it.
+
+## Black launcher window
+
+The launcher's WebView draws a transparent (black) window under Wine. The fix patches `launcher_main.dll` in the newest version folder, replacing the `AllowsTransparency` property record with a same-length `IsEnabled` one so the window is drawn opaque. Game binaries and anti-cheat files are never touched.
+
+The script lives in the game folder (`~/webview2-workaround.sh` is a symlink to it). It is Python now; the September version was a `bbe` one-liner. It:
+
+- takes a lock under `~/.local/state/wuwa/`, so two launches can't patch at once
+- does nothing if the DLL is already patched, and refuses (leaving the file alone) if the layout doesn't look like the expected launcher
+- keeps a backup named after the original's SHA-256, then swaps the patched file in atomically
+
+A launcher update ships a new version folder with an unpatched DLL, so this runs on every launch.
+
+## Launcher drifting off screen
+
+Wine moves the launcher window after it maps, often past the left edge of the AW. A one-shot `center` rule loses that race.
+
+Two pieces fix it. The Hyprland rules ([excerpt](hypr-user-rules.lua)) float, center and pin the launcher on the AW3426DW. They match by `desc:`, so a cable swap doesn't break them. The launcher shows up as class `steam_app_default` with title `Wuthering Waves`, or as class `launcher_main.exe`.
+
+`wuwa-launcher-keep-on-screen` then polls `hyprctl clients` every 0.2 s for 120 s. It re-centers a matching window if less than 60% of it is on the AW, or if its left edge is within 40 px of the AW's left edge. It focuses, floats, moves and centers the window through Lua dispatch (`hl.dsp.focus`, `hl.dsp.window.move`, …), not the classic `focuswindow`. Overrides: `WUWA_KEEP_MONITOR` (a connector name or `desc:…`), `WUWA_KEEP_SECONDS`, `WUWA_KEEP_INTERVAL`.
 
 ```bash
 hyprctl -j clients | jq '.[] | select(.title == "Wuthering Waves" or (.class | contains("launcher_main"))) | {class, title, at, size, monitor}'
-rg -n -A 20 'name = "wuwa-launcher"' ~/.config/caelestia/hypr-user.lua
 pgrep -af wuwa-launcher-keep-on-screen
+WUWA_KEEP_SECONDS=30 ~/.local/bin/wuwa-launcher-keep-on-screen    # by hand, with the launcher open and the game closed
 ```
 
-If the launcher is open and still drifting, run the helper manually. Its match includes any client titled `Wuthering Waves`, so use this with the launcher, away from a running game session.
+The same excerpt has the `vrr-game-content` rule, which marks `steam_app_*` and `gamescope` windows as game content. That's what turns on the AW's `vrr = 3` (G-Sync for fullscreen games only). The launcher matches `steam_app_default`. The game window's class under Lutris hasn't been checked; when it next runs, use `hyprctl -j clients` to confirm VRR applies to it.
 
-```bash
-WUWA_KEEP_SECONDS=30 ~/.local/bin/wuwa-launcher-keep-on-screen
-```
+## While the game runs
 
-Overrides are `WUWA_KEEP_MONITOR`, `WUWA_KEEP_SECONDS`, and `WUWA_KEEP_INTERVAL`. After live window-rule edits, `hyprctl reload` loads the rules. The documentation update did not launch a game or restart the compositor.
+- **Don't start or kill `hyprsunset`, or flip the colour transform (CTM).** On this NVIDIA + HDR setup that has hard-locked the game and forced a reboot. `hyprsunset` starts at login and stays up; set the colour temperature before launching. Alt+Shift+F1 (`toggle_night_light.sh`) dims the AW's backlight over DDC instead of changing Kelvin while the game runs.
+- **Leave DLSS Frame Generation off** under Proton.
+- **The FPS cap gets rewritten.** At launch the game rewrites `FrameRateLimit` in `GameUserSettings.ini` from the `CustomFrameRate` presets in `LocalStorage.db`, so editing the `.ini` by hand doesn't stick.
+- **Lahai-Roi is CPU and streaming bound** (`FAsyncLoadingTh`), not GPU bound. Lowering graphics settings does little there.
 
-## Black launcher content
+## Session logger
 
-The local `~/webview2-workaround.sh` handles a separate Wine/WebView transparency problem. It finds the newest four-part version directory under `/mnt/games/Wuthering Waves`, checks for the `AllowsTransparency` byte pattern in `launcher_main.dll`, backs up the DLL if needed, and uses `bbe` to patch from the backup. Lutris also sets `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` to `--disable-gpu --disable-gpu-compositing`.
+[`wuwa-session-log`](wuwa-session-log) waits for `Client-Win64-Shipping` and writes CSV under `~/.local/state/wuwa/sessions/`: NVIDIA stats, CPU counters, the process's `%cpu` and RSS, and disk counters. It matches the process by name, so it works under Lutris too. It doesn't measure FPS.
 
-[webview2-workaround.sh](webview2-workaround.sh) is a historical snapshot for inspecting the exact patch. It is not invoked by the documented prelaunch command. No DLL was patched or copied during this update, and no current launcher freeze or black-content failure was reproduced. A launcher update can replace the DLL or change the expected pattern.
+Its summary is wrong. The column indexes are off and the sample count includes trailing metadata. Its disk reader also expects device names at the start of `/proc/diskstats` lines (they start with numbers), so it picks the wrong fields. If you use it, read the raw CSV: `gpu_util` is column 2, `cpu_total` 8, `cpu_iowait` 9 and `wuwa_cpu_pct` 10. Ignore its disk numbers.
 
-## External session observations
+## Retired: the Steam setup
 
-The installed helpers run in separate terminals after or before starting Steam:
+From September to November the game ran as Steam app `3513350` with `proton-cachyos-slr`. Its anti-cheat (ACE) pushed the setup toward empty launch options and no MangoHud, overlays or wrappers. [`wuwa-boost`](wuwa-boost) re-applied `renice`/`ionice` to that Steam app's processes every two seconds. It finds them by `SteamGameId=3513350` in their environment, so it can't find the Lutris game. Its copy is kept for the record.
 
-```bash
-~/.local/bin/wuwa-session-log comparison 1
-~/.local/bin/wuwa-boost -10 2
-```
+Still on disk, harmless: an empty `~/.local/share/Steam/steamapps/common/Wuthering Waves/` (4 KB, no manifest).
 
-The logger waits for the game process and writes CSV plus a summary under `~/.local/state/wuwa/sessions/`. It samples NVIDIA statistics, system CPU counters, process `%cpu` and RSS, and disk counters. It does not measure FPS. Process `%cpu` comes from `ps`, which averages over process lifetime.
+## Copies in this folder
 
-The current summary has incorrect column indexes and includes trailing metadata in its sample count. Do not use its averages for performance claims. In the raw CSV, `gpu_util` is column 2, `cpu_total` is column 8, `cpu_iowait` is column 9, and `wuwa_cpu_pct` is column 10. The disk reader also expects device names at the start of `/proc/diskstats` lines, which actually begin with numeric IDs, and selects incorrect fields. Treat its disk throughput as unreliable. These are limitations found while inspecting the snapshot; the live scripts were left unchanged.
+| File | Live path |
+|------|-----------|
+| `wuwa-launcher-prelaunch` | `~/.local/bin/wuwa-launcher-prelaunch` |
+| `webview2-workaround.sh` | `/mnt/games/Wuthering Waves/webview2-workaround.sh` |
+| `wuwa-launcher-keep-on-screen` | `~/.local/bin/wuwa-launcher-keep-on-screen` |
+| `hypr-user-rules.lua` | `~/.config/caelestia/hypr-user.lua` |
+| `wuwa-session-log` | `~/.local/bin/wuwa-session-log` |
+| `wuwa-boost` | `~/.local/bin/wuwa-boost` |
 
-The boost helper reapplies `renice` and best-effort `ionice` to the Steam app's processes every two seconds. This machine's script refuses nice values below `-11`; negative nice requires the existing permission configuration. It suppresses individual priority-setting errors, so inspect `ps -o pid,ni,comm -p <PID>` to confirm the effect. Ctrl+C stops the watcher; applied priorities remain until the processes exit.
-
-Earlier observations about ray tracing, frame generation, arbitrary FPS caps, or Lahai-Roi performance were not remeasured here. No numeric performance conclusion is added from config files alone.
-
-## Live paths and copies
-
-Prefer live paths if snapshots drift.
-
-| Piece | Live path | Copy |
-|---|---|---|
-| Lutris configuration | `~/.local/share/lutris/games/wuwa-client-*.yml` | [lutris-settings-excerpt.yml](lutris-settings-excerpt.yml), home path sanitized |
-| Placement helper | `~/.local/bin/wuwa-launcher-keep-on-screen` | [wuwa-launcher-keep-on-screen](wuwa-launcher-keep-on-screen) |
-| Hyprland rules | `~/.config/caelestia/hypr-user.lua` | [hypr-user-rules.lua](hypr-user-rules.lua), excerpt |
-| WebView patch | `~/webview2-workaround.sh` | [webview2-workaround.sh](webview2-workaround.sh) |
-| Session logger | `~/.local/bin/wuwa-session-log` | [wuwa-session-log](wuwa-session-log) |
-| Priority helper | `~/.local/bin/wuwa-boost` | [wuwa-boost](wuwa-boost) |
-
-The helper and patch script copies are verbatim. No game binaries, prefixes, private session logs, or Steam account configuration are included.
+`hypr-user-rules.lua` is an excerpt. `lutris-settings-excerpt.yml` is `~/.local/share/lutris/games/wuwa-client-*.yml` with the home path replaced by `/home/<user>`. No game binaries, prefixes, session logs or account data are included.
 
 ## Related
 
-- [TURZX USB stability](../TURZX-SCREEN/usb-stability/) covers slower panel uploads under GPU load.
-- [Authentication dialogs](../Loging%20screen%20and%20logout%20button/authentication-on-right-monitor/) covers desktop prompts for authorized privileged operations.
+- [TURZX USB stability](../TURZX-SCREEN/usb-stability/): slower panel uploads under GPU load.
+- [Authentication dialogs](../Loging%20screen%20and%20logout%20button/authentication-on-right-monitor/): password prompts on the right monitor.
