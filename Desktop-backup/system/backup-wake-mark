@@ -1,0 +1,16 @@
+#!/bin/sh
+# /usr/local/libexec/backup-wake-mark, run by backup-wake.service (root) at 03:59.
+# Writes /run/backup-wake/stamp = "woke" only if the RTC alarm really woke the PC
+# (the journal shows a resume in the last 3 minutes), else "awake".
+# desktop-backup suspends the PC again afterwards only after a "woke" stamp.
+sleep 5   # let systemd-sleep's resume line reach the journal
+last=$(journalctl -b -u systemd-suspend.service -o short-unix --no-pager -n 50 |
+	grep 'returned from sleep' | tail -n 1 | cut -d' ' -f1 | cut -d. -f1)
+now=$(date +%s)
+install -d -m 755 /run/backup-wake
+if [ -n "$last" ] && [ $((now - last)) -lt 180 ]; then
+	echo woke >/run/backup-wake/stamp
+else
+	echo awake >/run/backup-wake/stamp
+fi
+echo "stamp: $(cat /run/backup-wake/stamp) (last resume: ${last:-none})"

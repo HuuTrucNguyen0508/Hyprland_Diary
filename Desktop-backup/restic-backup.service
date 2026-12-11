@@ -1,0 +1,8 @@
+[Unit]
+Description=Nightly restic backup of $HOME to trucserver
+Documentation=file:///home/theadenkingof/Documents/Code/Hyprland_Diary/Desktop-backup/README.md
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/desktop-backup
+TimeoutStartSec=6h

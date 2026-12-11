@@ -1,0 +1,22 @@
+[Unit]
+Description=Apply retention to the desktop's restic backups (forget + prune), then a light check
+Documentation=file:///home/adenkingof/restic-server/compose.yaml
+
+[Service]
+Type=oneshot
+# The rest-server is append-only, so the desktop can't delete snapshots: retention runs here,
+# straight on the repo directory. restic's lock makes this wait out a running backup's lock
+# (or fail and try again next week).
+ExecStart=/usr/bin/docker run --rm --user 1000:1000 --network none \
+  -v /home/adenkingof/backups/restic/desktop:/repo \
+  -v /home/adenkingof/.config/restic/desktop-repo-password:/pw:ro \
+  -e RESTIC_REPOSITORY=/repo -e RESTIC_PASSWORD_FILE=/pw -e RESTIC_CACHE_DIR=/tmp/cache \
+  restic/restic:0.20.0 forget --host TheAdenKingof \
+    --keep-daily 7 --keep-weekly 5 --keep-monthly 12 --prune --retry-lock 2h
+ExecStart=/usr/bin/docker run --rm --user 1000:1000 --network none \
+  -v /home/adenkingof/backups/restic/desktop:/repo:ro \
+  -v /home/adenkingof/.config/restic/desktop-repo-password:/pw:ro \
+  -e RESTIC_REPOSITORY=/repo -e RESTIC_PASSWORD_FILE=/pw -e RESTIC_CACHE_DIR=/tmp/cache \
+  restic/restic:0.20.0 check --read-data-subset=2% --no-lock
+Nice=10
+IOSchedulingClass=idle

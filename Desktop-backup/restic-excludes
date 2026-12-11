@@ -1,0 +1,75 @@
+# Paths restic skips when backing up $HOME to trucserver (see ~/.local/bin/desktop-backup).
+# Rule of thumb: skip what can be downloaded, rebuilt or regenerated again.
+# Directories holding a CACHEDIR.TAG or a .nobackup file are skipped too.
+
+# Caches and trash
+/home/theadenkingof/.cache
+/home/theadenkingof/.local/share/Trash
+/home/theadenkingof/.local/share/baloo
+**/Cache
+**/Code Cache
+**/GPUCache
+**/CachedData
+**/Service Worker/CacheStorage
+**/Service Worker/ScriptCache
+
+# Games, VMs, Wine prefixes, launchers (reinstallable; big)
+/home/theadenkingof/Games
+/home/theadenkingof/VMs
+/home/theadenkingof/.wine
+/home/theadenkingof/.local/share/Steam
+/home/theadenkingof/.local/share/OnlineFix Linux Launcher
+/home/theadenkingof/.local/share/lutris/runners
+/home/theadenkingof/.local/share/umu
+
+# Toolchains, SDKs and package stores
+/home/theadenkingof/Android
+/home/theadenkingof/.android
+/home/theadenkingof/.gradle
+/home/theadenkingof/.mozbuild
+/home/theadenkingof/.rustup
+/home/theadenkingof/.cargo/registry
+/home/theadenkingof/.cargo/git
+/home/theadenkingof/go/pkg
+/home/theadenkingof/.local/share/pnpm
+/home/theadenkingof/.local/share/flatpak
+/home/theadenkingof/.local/share/containers
+/home/theadenkingof/.local/share/icons
+/home/theadenkingof/.npm
+/home/theadenkingof/.bun/install/cache
+/home/theadenkingof/Applications
+/home/theadenkingof/quickshell-git
+/home/theadenkingof/.t3/runtime
+/home/theadenkingof/.t3/tools
+/home/theadenkingof/.codex-pro/packages
+/home/theadenkingof/.codex/packages
+
+# Local dev data owned by a container user (unreadable here; would fail every run)
+/home/theadenkingof/Documents/Code/storage-server/.local/data/storage
+/home/theadenkingof/.local/state/kainos-echo-gateway-backup-20261105
+
+# Mail caches (mail itself lives on Proton; Thunderbird's ImapMail is a copy of the server)
+/home/theadenkingof/.local/share/protonmail
+/home/theadenkingof/.config/thunderbird/*/ImapMail
+
+# Build output and dependency folders inside projects
+**/node_modules
+**/.venv
+**/venv
+**/__pycache__
+**/.gradle
+**/.kotlin
+**/.next
+**/.turbo
+**/target/debug
+**/target/release
+**/app/build
+**/android/build
+**/.cxx
+
+# Downloadable binaries, models and package caches found by the first dry run
+/home/theadenkingof/.m2/repository
+/home/theadenkingof/.local/share/claude/versions
+/home/theadenkingof/.t3/userdata/speech/models
+/home/theadenkingof/.local/share/PenguinBurner/q2rtx
+/home/theadenkingof/Downloads/*.iso

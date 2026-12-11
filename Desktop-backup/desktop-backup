@@ -1,0 +1,98 @@
+#!/usr/bin/env bash
+# Nightly backup of $HOME to trucserver (restic -> rest-server over Tailscale).
+#
+#   desktop-backup              run a backup now (what restic-backup.service runs)
+#   desktop-backup <restic ...> run any restic command against the repo,
+#                               e.g. `desktop-backup snapshots`, `desktop-backup ls latest`,
+#                               `desktop-backup restore latest --target /tmp/r --include ~/x`
+#
+# Secrets: ~/.config/restic/{repo-password,http-password} (0600). Their source of truth
+# is Proton Pass, vault ENV_key: "Restic desktop backup repo (trucserver)" and
+# "Restic rest-server (trucserver)". Without the repo password the backup can't be read.
+#
+# The server is append-only: this machine can add snapshots, never delete them.
+# Retention (forget/prune) runs on trucserver: restic-prune.timer.
+set -uo pipefail
+
+CONF=$HOME/.config/restic
+STATE=$HOME/.local/state/desktop-backup
+SERVER=100.100.80.93:8000
+WAKE_MARK=/run/backup-wake/stamp   # "woke" or "awake", written at 03:59 by the root backup-wake.service
+
+export RESTIC_REPOSITORY="rest:http://$SERVER/desktop/"
+export RESTIC_REST_USERNAME=desktop
+RESTIC_REST_PASSWORD=$(<"$CONF/http-password") || exit 1
+export RESTIC_REST_PASSWORD
+export RESTIC_PASSWORD_FILE="$CONF/repo-password"
+export RESTIC_COMPRESSION=auto
+
+if [ $# -gt 0 ]; then
+	exec restic "$@"
+fi
+
+mkdir -p "$STATE"
+log() { printf '%s %s\n' "$(date +%T)" "$*"; }
+
+exec 9>"$STATE/lock"
+if ! flock -n 9; then
+	log "another backup is still running; skipping this one"
+	exit 0
+fi
+
+# Was this run started by the 03:59 RTC wake? Then put the PC back to sleep afterwards.
+woken=0
+if [ "$(cat "$WAKE_MARK" 2>/dev/null)" = woke ] &&
+	[ $(( $(date +%s) - $(stat -c %Y "$WAKE_MARK") )) -lt 900 ]; then
+	woken=1
+	log "PC was woken for this backup"
+fi
+
+# Wi-Fi needs a moment after resume: wait up to 5 min for the server.
+for _ in $(seq 60); do
+	curl -s -o /dev/null -m 4 "http://$SERVER/" && break
+	sleep 5
+done
+
+# Skip what each git repo ignores (build output, dependencies), keeping env files.
+"$HOME/.local/bin/git-ignored-excludes" >"$STATE/git-ignored.excludes" 2>"$STATE/git-ignored.err" ||
+	: >"$STATE/git-ignored.excludes"
+
+start=$(date +%s)
+log "backup starting"
+systemd-inhibit --what=sleep:idle --who=desktop-backup --why="Nightly backup to trucserver" \
+	nice -n 19 ionice -c 3 \
+	restic backup "$HOME" \
+		--host TheAdenKingof --tag nightly \
+		--exclude-file "$CONF/excludes" --exclude-file "$STATE/git-ignored.excludes" --exclude-caches --exclude-if-present .nobackup \
+		--json --quiet >"$STATE/last-run.jsonl" 2>"$STATE/last-run.err"
+rc=$?
+end=$(date +%s)
+# restic exit codes: 0 ok, 3 snapshot made but some files were unreadable, else failed.
+summary=$(grep '"message_type":"summary"' "$STATE/last-run.jsonl" | tail -1)
+python3 - "$rc" "$start" "$end" "$summary" "$STATE/last-run.err" >"$STATE/last.json" <<'PY'
+import json, sys
+rc, start, end, summary, errfile = int(sys.argv[1]), int(sys.argv[2]), int(sys.argv[3]), sys.argv[4], sys.argv[5]
+s = json.loads(summary) if summary else {}
+err = open(errfile, errors="replace").read().strip().splitlines()
+json.dump({
+    "ok": rc in (0, 3), "exit": rc, "start": start, "end": end,
+    "snapshot": s.get("snapshot_id"), "files": s.get("total_files_processed"),
+    "bytes_scanned": s.get("total_bytes_processed"), "bytes_added": s.get("data_added_packed"),
+    "errors": err[-20:],
+}, sys.stdout, indent=1)
+PY
+log "backup finished: exit $rc after $(( (end - start) / 60 )) min"
+[ -s "$STATE/last-run.err" ] && tail -5 "$STATE/last-run.err"
+
+# Back to sleep only if we woke the PC and nobody has unlocked it since.
+if [ "$woken" = 1 ]; then
+	locked=$(qs -c caelestia ipc call lock isLocked 2>/dev/null)
+	if [ "$locked" = true ]; then
+		log "session still locked: suspending again"
+		systemctl suspend
+	else
+		log "session unlocked (or lock state unknown: '$locked'): staying awake"
+	fi
+fi
+
+[ "$rc" = 0 ] || [ "$rc" = 3 ]

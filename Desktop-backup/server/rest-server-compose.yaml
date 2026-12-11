@@ -1,0 +1,17 @@
+# Backup receiver for the desktop's nightly restic backup.
+# Append-only: a client can add snapshots but not delete or rewrite them,
+# so a compromised desktop cannot wipe its own backups. Pruning runs here,
+# on the server (restic-prune.timer), straight against the repo directory.
+# Bound to the Tailscale IP only; the host firewall also drops LAN inbound.
+services:
+  rest-server:
+    image: restic/rest-server:0.14.0
+    restart: unless-stopped
+    user: "1000:1000"
+    ports:
+      - "100.100.80.93:8000:8000"
+    volumes:
+      - /home/adenkingof/backups/restic:/data
+    environment:
+      OPTIONS: "--append-only --private-repos --htpasswd-file /data/.htpasswd"
+    mem_limit: 256m

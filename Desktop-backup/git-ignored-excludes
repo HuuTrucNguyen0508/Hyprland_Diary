@@ -1,0 +1,63 @@
+#!/usr/bin/env python3
+"""Print a restic exclude list of everything git ignores in the repos under $HOME.
+
+Ignored files are build output, dependency folders and caches that the project
+can regenerate, so the nightly backup skips them. Kept even though git ignores
+them: env files (.env, .env.local, override.env: secrets and local settings).
+"""
+import os
+import re
+import subprocess
+import sys
+
+HOME = os.path.expanduser("~")
+# Big trees already excluded by ~/.config/restic/excludes: don't walk them.
+SKIP = {".cache", "Games", "VMs", ".wine", "Android", ".android", ".gradle", ".mozbuild",
+        ".rustup", ".cargo", ".npm", "Applications", "quickshell-git", ".local", "Music",
+        "Pictures", "node_modules", ".venv", "venv", "objdir-x86_64", "objdir-arm64"}
+KEEP_NAME = re.compile(r"(^|/)(\.env[^/]*|[^/]*\.env)/?$")
+MAX_DEPTH = 7
+
+
+def repos():
+    for root, dirs, files in os.walk(HOME):
+        depth = root[len(HOME):].count(os.sep)
+        if ".git" in dirs or ".git" in files:
+            yield root
+        dirs[:] = [d for d in dirs if d not in SKIP and d != ".git" and not os.path.islink(os.path.join(root, d))]
+        if depth >= MAX_DEPTH:
+            dirs[:] = []
+
+
+def escape(path):
+    # restic patterns use Go filepath.Match syntax; escape its metacharacters.
+    return re.sub(r"([\\*?\[])", r"\\\1", path)
+
+
+def main():
+    out = []
+    for repo in repos():
+        try:
+            r = subprocess.run(
+                ["git", "-C", repo, "ls-files", "--others", "--ignored", "--exclude-standard",
+                 "--directory", "--no-empty-directory", "-z"],
+                capture_output=True, timeout=120)
+        except subprocess.TimeoutExpired:
+            print(f"timeout listing {repo}", file=sys.stderr)
+            continue
+        if r.returncode != 0:
+            continue
+        for rel in r.stdout.decode("utf-8", "surrogateescape").split("\0"):
+            if not rel or KEEP_NAME.search(rel):
+                continue
+            full = os.path.join(repo, rel.rstrip("/"))
+            if rel.endswith("/") and any(
+                    KEEP_NAME.search(f) for f in os.listdir(full) if os.path.isdir(full)):
+                # Ignored folder holding a .env: keep the folder, git can't tell us more cheaply.
+                continue
+            out.append(escape(full))
+    sys.stdout.write("\n".join(sorted(set(out))) + "\n")
+
+
+if __name__ == "__main__":
+    main()

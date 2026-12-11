@@ -1,0 +1,15 @@
+#!/bin/bash
+# Waits for commands from trucserver's stats page (Main PC card) and runs them.
+# Long-polls the server over Tailscale, so this PC opens no port. Only command: suspend.
+# The server hands commands only to this PC's Tailscale IP.
+URL=http://100.100.80.93:9101/api/pc/command
+while :; do
+	reply=$(curl -sf -m 65 "$URL") || { sleep 10; continue; }
+	case "$reply" in
+	*'"command":"suspend"'*)
+		logger -t pc-remote-agent "suspend requested from the trucserver stats page"
+		systemctl suspend
+		sleep 20
+		;;
+	esac
+done

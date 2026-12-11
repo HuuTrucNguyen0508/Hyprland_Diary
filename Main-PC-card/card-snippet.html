@@ -1,0 +1,131 @@
+<!-- Main PC card, added to ~/.local/share/server-stats/index.html on trucserver.
+     CSS goes in the page's <style>, the section after the headline tiles, the script before </body>. -->
+<style>
+/* Main PC card: wake / sleep the desktop, and its nightly backup */
+.pc-state { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 550; color: var(--text-2); white-space: nowrap; }
+.pc-state .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--text-3); }
+.pc-state.awake { color: var(--good-text); }
+.pc-state.awake .dot { background: var(--good); }
+.pc-state.busy .dot { background: var(--warning); animation: pulse 1.2s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .pc-state.busy .dot { animation: none; } }
+.pc-action { all: unset; box-sizing: border-box; display: block; width: 100%; min-height: 46px; padding: 12px 14px;
+  border-radius: 11px; text-align: center; cursor: pointer; font-size: 15px; font-weight: 620;
+  background: #1f6fcb; color: #fff; -webkit-tap-highlight-color: transparent; }
+.pc-action.quiet { background: var(--surface-2); color: var(--text); }
+.pc-action.confirm { background: #c5302f; color: #fff; }
+.pc-action:disabled { cursor: default; opacity: .6; }
+.pc-action:focus-visible { outline: 2px solid var(--series-1); outline-offset: 2px; }
+.pc-msg { margin: 8px 0 0; font-size: 13px; color: var(--text-2); min-height: 1.4em; }
+.pc-msg.bad { color: var(--critical-text); }
+#pc-backup { margin-top: 12px; }
+#pc-backup b.bad { color: var(--critical-text); }
+</style>
+
+  <section class="card" aria-labelledby="h-pc">
+    <div class="card-head">
+      <h2 id="h-pc">Main PC</h2>
+      <span class="pc-state" id="pc-state" role="status"><span class="dot"></span><span id="pc-state-text">Checking</span></span>
+    </div>
+    <button class="pc-action" id="pc-action" disabled>Checking…</button>
+    <p class="pc-msg" id="pc-msg" aria-live="polite"></p>
+    <div class="kv" id="pc-backup" aria-label="Nightly backup of the main PC"></div>
+  </section>
+
+<script>
+// Main PC card (served by mainpc.py): wake it, put it to sleep, show its backup.
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const btn = $("pc-action"), msg = $("pc-msg"), pill = $("pc-state"), pillText = $("pc-state-text");
+  let st = null, timer = null, confirmUntil = 0, posting = false;
+
+  const ago = (s) => {
+    s = Math.max(0, s);
+    if (s < 3600) return Math.max(1, Math.round(s / 60)) + " min ago";
+    if (s < 172800) return Math.round(s / 3600) + " h ago";
+    return Math.round(s / 86400) + " days ago";
+  };
+  function size(n) {
+    if (n == null) return "–";
+    const u = ["B", "KB", "MB", "GB", "TB"]; let i = 0;
+    while (n >= 1000 && i < u.length - 1) { n /= 1000; i++; }
+    return n.toFixed(n >= 100 || i === 0 ? 0 : 1) + " " + u[i];
+  }
+
+  function render() {
+    if (!st) return;
+    const a = st.action, running = a && a.state === "running";
+    const recent = a && st.now - a.t < 600;
+    let label, cls = "pc-action", disabled = false, pillCls = "pc-state", pillWord;
+    if (running) {
+      label = a.kind === "wake" ? "Waking…" : "Going to sleep…";
+      pillWord = a.kind === "wake" ? "Waking" : "Going to sleep";
+      pillCls += " busy"; disabled = true;
+    } else if (st.awake == null) {
+      label = "Checking…"; pillWord = "Checking"; disabled = true;
+    } else if (st.awake) {
+      pillWord = "Awake"; pillCls += " awake";
+      if (Date.now() < confirmUntil) { label = "Tap again to put it to sleep"; cls += " confirm"; }
+      else { label = "Put PC to sleep"; cls += " quiet"; }
+    } else {
+      label = "Wake PC"; pillWord = "Asleep or off";
+    }
+    btn.textContent = label; btn.className = cls; btn.disabled = disabled || posting;
+    pill.className = pillCls; pillText.textContent = pillWord;
+
+    let text = "", bad = false;
+    if (recent) { text = a.msg; bad = a.state === "failed"; }
+    else if (st.awake && st.sunshine) text = "Sunshine is ready for Moonlight.";
+    else if (st.awake) text = "Sunshine isn't answering, so Moonlight can't connect yet.";
+    else if (st.awake === false) text = "Wake works when the PC is asleep, not when it's shut down.";
+    msg.textContent = text; msg.className = "pc-msg" + (bad ? " bad" : "");
+
+    const b = st.backup || {}, box = $("pc-backup");
+    box.textContent = "";
+    const add = (label, value, isBad) => {
+      const d = document.createElement("div");
+      const l = document.createElement("span"); l.textContent = label;
+      const v = document.createElement("b"); v.textContent = value; if (isBad) v.className = "bad";
+      d.append(l, v); box.appendChild(d);
+    };
+    add("Last backup", b.last ? ago(st.now - b.last) : (b.exists ? "Not yet" : "Not set up"), b.stale);
+    add("Snapshots", b.count != null ? String(b.count) : "–");
+    add("Stored", size(b.size));
+  }
+
+  async function load() {
+    try {
+      const r = await fetch("/api/pc", { cache: "no-store" });
+      if (r.ok) { st = await r.json(); render(); }
+    } catch (e) { /* retried on the next poll */ }
+    schedule();
+  }
+  function schedule() {
+    clearTimeout(timer);
+    if (document.hidden) return;
+    const busy = st && st.action && st.action.state === "running";
+    timer = setTimeout(load, busy ? 2000 : 6000);
+  }
+
+  async function send(what) {
+    posting = true; render();
+    try {
+      const r = await fetch("/api/pc/" + what, { method: "POST", headers: { "X-Stats-Page": "1" } });
+      if (r.status === 202 || r.status === 409) st = await r.json();
+      else { msg.textContent = "The server refused the request (HTTP " + r.status + ")."; msg.className = "pc-msg bad"; }
+    } catch (e) {
+      msg.textContent = "Couldn't reach the server. Check that this device is on the tailnet."; msg.className = "pc-msg bad";
+    }
+    posting = false; render(); schedule();
+  }
+
+  btn.addEventListener("click", () => {
+    if (!st || st.awake == null) return;
+    if (!st.awake) return send("wake");
+    if (Date.now() < confirmUntil) { confirmUntil = 0; return send("sleep"); }
+    confirmUntil = Date.now() + 4000; render();
+    setTimeout(render, 4100);
+  });
+  document.addEventListener("visibilitychange", () => document.hidden ? clearTimeout(timer) : load());
+  load();
+})();
+</script>

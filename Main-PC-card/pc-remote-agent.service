@@ -1,0 +1,11 @@
+[Unit]
+Description=Take wake/sleep commands from trucserver's stats page (long poll, no open port)
+After=network-online.target
+
+[Service]
+ExecStart=%h/.local/bin/pc-remote-agent
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=default.target
