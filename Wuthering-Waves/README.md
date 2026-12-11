@@ -51,13 +51,17 @@ Two pieces fix it. The Hyprland rules ([excerpt](hypr-user-rules.lua)) float, ce
 
 `wuwa-launcher-keep-on-screen` then polls `hyprctl clients` every 0.2 s for 120 s. It re-centers a matching window if less than 60% of it is on the AW, or if its left edge is within 40 px of the AW's left edge. It focuses, floats, moves and centers the window through Lua dispatch (`hl.dsp.focus`, `hl.dsp.window.move`, …), not the classic `focuswindow`. Overrides: `WUWA_KEEP_MONITOR` (a connector name or `desc:…`), `WUWA_KEEP_SECONDS`, `WUWA_KEEP_INTERVAL`.
 
+It only touches the launcher, matched by its process (`launcher_main.exe`), never a fullscreen window or `Client-Win64-Shipping.exe`, and it exits as soon as the game client runs. Until 2026-12-02 a loose `"uther" in title` match also caught the game window (`Wuthering Waves  `, two trailing spaces, class `steam_app_default`). A fullscreen window sits at x = 0, so the script re-focused, floated and centered the game about 3 times a second for the rest of its 120 s, and each focus warped the cursor to the center of the screen.
+
+It also moves Wine's untitled 160×20 `explorer.exe /desktop` window (class `steam_app_default`, top left of the AW) to `special:winestub`. The window is invisible but takes hover focus (`follow_mouse = 1`).
+
 ```bash
 hyprctl -j clients | jq '.[] | select(.title == "Wuthering Waves" or (.class | contains("launcher_main"))) | {class, title, at, size, monitor}'
 pgrep -af wuwa-launcher-keep-on-screen
 WUWA_KEEP_SECONDS=30 ~/.local/bin/wuwa-launcher-keep-on-screen    # by hand, with the launcher open and the game closed
 ```
 
-The same excerpt has the `vrr-game-content` rule, which marks `steam_app_*` and `gamescope` windows as game content. That's what turns on the AW's `vrr = 3` (G-Sync for fullscreen games only). The launcher matches `steam_app_default`. The game window's class under Lutris hasn't been checked; when it next runs, use `hyprctl -j clients` to confirm VRR applies to it.
+The same excerpt has the `vrr-game-content` rule, which marks `steam_app_*` and `gamescope` windows as game content. That's what turns on the AW's `vrr = 3` (G-Sync for fullscreen games only). The launcher matches `steam_app_default`. The game window is also class `steam_app_default` (checked 2026-12-02), so the rule covers it.
 
 ## While the game runs
 

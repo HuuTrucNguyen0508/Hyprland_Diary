@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import os
+import pathlib
 import subprocess
 import time
 
@@ -27,17 +28,44 @@ def dispatch(expr: str) -> None:
     )
 
 
+def cmdline(pid) -> str:
+    try:
+        return pathlib.Path(f"/proc/{pid}/cmdline").read_bytes().replace(b"\0", b" ").decode(errors="replace")
+    except OSError:
+        return ""
+
+
+def game_running() -> bool:
+    return subprocess.run(["pgrep", "-f", "Client-Win64-Shipping"],
+                          stdout=subprocess.DEVNULL).returncode == 0
+
+
 def is_wuwa(c: dict) -> bool:
+    # Launcher only. The game window is "Wuthering Waves  " (two trailing
+    # spaces) and also steam_app_default; touching it focus-warped the cursor
+    # to screen center every 0.2 s and floated the fullscreen game.
+    if c.get("fullscreen"):
+        return False
+    cmd = cmdline(c.get("pid"))
+    if "Client-Win64-Shipping" in cmd:
+        return False
+    if "launcher_main" in cmd or "launcher_main" in (c.get("class") or "").lower():
+        return True
     title = c.get("title") or ""
-    cls = c.get("class") or ""
     init = c.get("initialTitle") or ""
-    if title == "Wuthering Waves" or init == "Wuthering Waves":
-        return True
-    if cls == "steam_app_default" and "uther" in title.lower():
-        return True
-    if "launcher_main" in cls.lower():
-        return True
-    return False
+    return title == "Wuthering Waves" or init == "Wuthering Waves"
+
+
+def is_wine_stub(c: dict) -> bool:
+    # Wine's explorer.exe /desktop maps an untitled 160x20 window at the top
+    # left of the AW. Invisible, but it takes hover focus (follow_mouse = 1).
+    return (c.get("class") == "steam_app_default" and not c.get("title")
+            and "explorer.exe" in cmdline(c.get("pid"))
+            and not (c.get("workspace") or {}).get("name", "").startswith("special:"))
+
+
+def tuck(c: dict) -> None:
+    dispatch(f'hl.dsp.window.move({{ workspace = "special:winestub", follow = false, window = "{window_ref(c)}" }})')
 
 
 def overlap_px(c: dict, m: dict) -> int:
@@ -94,7 +122,14 @@ def main() -> int:
             if mon is None:
                 time.sleep(INTERVAL)
                 continue
-            for c in hypr_json("clients"):
+            clients = hypr_json("clients")
+            for c in clients:
+                if is_wine_stub(c):
+                    tuck(c)
+            # Once the game runs the launcher hides; stop before we fight it.
+            if game_running():
+                return 0
+            for c in clients:
                 if not is_wuwa(c):
                     continue
                 if needs_fix(c, mon) and (time.time() - last_fix) > 0.15:
