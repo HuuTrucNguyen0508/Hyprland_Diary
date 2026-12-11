@@ -1,0 +1,45 @@
+#!/usr/sbin/nft -f
+# Host firewall for truc server: accept new inbound connections only via Tailscale.
+# Lives in its own table so it never touches the tables Tailscale and Docker manage.
+# Disable: sudo systemctl disable --now tailnet-only-firewall.service
+
+table inet tailnet_only
+delete table inet tailnet_only
+
+table inet tailnet_only {
+	chain input {
+		type filter hook input priority filter - 10; policy drop;
+
+		iif "lo" accept
+		ct state invalid drop
+		ct state established,related accept
+
+		# Everything from the tailnet (Tailscale ACLs decide which peers get here)
+		iifname "tailscale0" accept
+
+		# Tailscale direct WireGuard / disco
+		udp dport 41641 accept
+
+		# Local Docker containers talking to the host
+		iifname "docker0" accept
+		iifname "br-*" accept
+
+		# Network plumbing: DHCP replies and IPv6 neighbour discovery
+		udp sport 67 udp dport 68 accept
+		udp sport 547 udp dport 546 accept
+		icmpv6 type { nd-neighbor-solicit, nd-neighbor-advert, nd-router-advert, nd-router-solicit, packet-too-big, destination-unreachable, time-exceeded, parameter-problem, mld-listener-query } accept
+
+
+		counter drop comment "non-tailscale inbound"
+	}
+
+	chain forward {
+		type filter hook forward priority filter - 10; policy accept;
+		ct state established,related accept
+		iifname "tailscale0" accept
+		iifname "docker0" accept
+		iifname "br-*" accept
+		# Nothing from LAN / internet may reach containers, even if a port is published on 0.0.0.0
+		counter drop comment "non-tailscale forward"
+	}
+}

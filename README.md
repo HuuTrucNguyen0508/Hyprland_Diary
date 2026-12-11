@@ -116,5 +116,6 @@ Caelestia picks colours from the wallpaper. These entries hook other apps into `
 | [Plymouth boot splash](./Plymouth-boot-splash/) | Play a looping GIF as the boot splash at its real speed on every monitor, and test it in QEMU first |
 | [Philips air purifier](./Philips-air-purifier/) | Control a Philips 3-in-1 purifier, fan and heater over local CoAP from an `Alt+F3` popup with a swing dial |
 | [Game memory logger](./Game-memory-logger/) | Find out what filled RAM and swap during a long game session before a crash or OOM kill |
+| [Trucserver firewall](./Trucserver-firewall/) | Make a home server reachable only over Tailscale with one nftables table, and move SSH off the LAN without breaking sync jobs |
 
 

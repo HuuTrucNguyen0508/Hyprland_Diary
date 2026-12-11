@@ -1,0 +1,15 @@
+[Unit]
+Description=Host firewall: inbound only via Tailscale (nft table inet tailnet_only)
+DefaultDependencies=no
+After=local-fs.target
+Before=network-pre.target
+Wants=network-pre.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /etc/tailnet-only.nft
+ExecStop=/usr/sbin/nft delete table inet tailnet_only
+
+[Install]
+WantedBy=sysinit.target

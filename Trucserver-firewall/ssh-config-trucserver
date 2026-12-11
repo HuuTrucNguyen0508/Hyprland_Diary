@@ -1,0 +1,7 @@
+
+Host trucserver
+  # Tailscale IP: trucserver drops SSH from the LAN. MagicDNS may not resolve here.
+  HostName 100.x.y.z
+  User adenkingof
+  IdentityFile ~/.ssh/laptop_ed25519
+  IdentitiesOnly yes
