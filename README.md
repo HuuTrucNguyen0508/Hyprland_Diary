@@ -115,5 +115,6 @@ Caelestia picks colours from the wallpaper. These entries hook other apps into `
 | [Local token report](./Token-usage/) | Generate a private offline report from the preceding 24 hours of usage logs |
 | [Plymouth boot splash](./Plymouth-boot-splash/) | Play a looping GIF as the boot splash at its real speed on every monitor, and test it in QEMU first |
 | [Philips air purifier](./Philips-air-purifier/) | Control a Philips 3-in-1 purifier, fan and heater over local CoAP from an `Alt+F3` popup with a swing dial |
+| [Game memory logger](./Game-memory-logger/) | Find out what filled RAM and swap during a long game session before a crash or OOM kill |
 
 

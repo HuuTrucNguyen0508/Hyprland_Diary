@@ -1,0 +1,120 @@
+#!/usr/bin/env bash
+# game-memlog: while a game runs, log the top memory users once a minute.
+#
+#   game-memlog run     loop forever (what game-memlog.service runs)
+#   game-memlog once    write one snapshot now, game or not
+#   game-memlog show    print the last snapshot
+#
+# Logs: ~/.local/state/game-memlog/YYYY-MM-DD.log, kept 14 days.
+set -u
+
+LOG_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/game-memlog"
+INTERVAL=60
+KEEP_DAYS=14
+TOP=12
+APP_SLICE="/sys/fs/cgroup/user.slice/user-$(id -u).slice/user@$(id -u).service/app.slice"
+
+# Prints what counts as "a game is running", or nothing.
+game_running() {
+    local scopes=("$APP_SLICE"/app-steam-app[0-9]*.scope)
+    if [[ -d ${scopes[0]} ]]; then
+        local s=${scopes[0]##*/app-steam-app}
+        echo "steam app ${s%%-*}"
+    elif pgrep -x gamescope >/dev/null; then
+        echo gamescope
+    elif pgrep -x wineserver >/dev/null; then
+        echo wine
+    fi
+}
+
+human() { awk -v b="$1" 'BEGIN { printf "%.1fG", b / 1073741824 }'; }
+
+snapshot() {
+    local reason=$1
+    awk -v when="$(date '+%F %T')" -v why="$reason" '
+        /^MemTotal:/ {t=$2} /^MemAvailable:/ {a=$2}
+        /^SwapTotal:/ {st=$2} /^SwapFree:/ {sf=$2}
+        END {
+            g = 1048576
+            printf "=== %s  game: %s\n", when, why
+            printf "ram used %.1fG / %.1fG (avail %.1fG)   swap used %.1fG / %.1fG\n",
+                (t-a)/g, t/g, a/g, (st-sf)/g, st/g
+        }' /proc/meminfo
+
+    # Leaf cgroups (no children), ranked by RAM + swap.
+    echo "cgroups (ram + swap):"
+    find /sys/fs/cgroup -mindepth 2 \( -name memory.current -o -name memory.swap.current \) \
+        -exec grep -H '' {} + 2>/dev/null |
+    gawk -F: -v top="$TOP" '
+        {
+            dir = $1; sub(/\/[^\/]+$/, "", dir)
+            if ($1 ~ /swap/) swap[dir] = $2; else ram[dir] = $2
+        }
+        END {
+            for (d in ram) { p = d; sub(/\/[^\/]+$/, "", p); parent[p] = 1 }
+            for (d in ram) if (!(d in parent)) total[d] = ram[d] + swap[d]
+            PROCINFO["sorted_in"] = "@val_num_desc"
+            n = 0
+            for (d in total) {
+                if (++n > top) break
+                name = d; sub(/.*\//, "", name)
+                printf "  %6.1fG  %s (%.1fG ram, %.1fG swap)\n",
+                    total[d]/1073741824, name, ram[d]/1073741824, swap[d]/1073741824
+            }
+        }'
+
+    # Processes summed by name. RSS counts shared pages once per process.
+    echo "processes by name (rss + swap, summed):"
+    gawk -v top="$TOP" '
+        BEGINFILE { n = ""; r = 0; s = 0; if (ERRNO != "") nextfile }
+        /^Name:/ { n = $2 } /^VmRSS:/ { r = $2 } /^VmSwap:/ { s = $2 }
+        ENDFILE { if (n != "" && r + s > 0) { tot[n] += r + s; cnt[n]++ } }
+        END {
+            PROCINFO["sorted_in"] = "@val_num_desc"
+            i = 0
+            for (k in tot) {
+                if (++i > top) break
+                printf "  %6.1fG  %s (x%d)\n", tot[k]/1048576, k, cnt[k]
+            }
+        }' /proc/[0-9]*/status 2>/dev/null
+    echo
+}
+
+write_snapshot() {
+    mkdir -p "$LOG_DIR"
+    local log="$LOG_DIR/$(date +%F).log"
+    snapshot "$1" >>"$log"
+    # Push it to disk now so the last minutes survive a hard crash.
+    sync -d "$log" 2>/dev/null
+}
+
+case "${1:-run}" in
+    run)
+        last_clean=
+        while :; do
+            if why=$(game_running) && [[ -n $why ]]; then
+                write_snapshot "$why"
+            fi
+            today=$(date +%F)
+            if [[ $last_clean != "$today" ]]; then
+                find "$LOG_DIR" -name '*.log' -mtime +"$KEEP_DAYS" -delete 2>/dev/null
+                last_clean=$today
+            fi
+            sleep "$INTERVAL"
+        done
+        ;;
+    once)
+        why=$(game_running)
+        write_snapshot "${why:-none (manual)}"
+        echo "wrote $LOG_DIR/$(date +%F).log"
+        ;;
+    show)
+        log=$(ls -1 "$LOG_DIR"/*.log 2>/dev/null | tail -1)
+        [[ -n $log ]] || { echo "no logs yet in $LOG_DIR"; exit 1; }
+        tac "$log" | awk '{print} /^=== /{exit}' | tac
+        ;;
+    *)
+        echo "usage: game-memlog [run|once|show]" >&2
+        exit 2
+        ;;
+esac

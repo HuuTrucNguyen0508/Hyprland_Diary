@@ -1,0 +1,13 @@
+[Unit]
+Description=Log top memory users once a minute while a game runs
+
+[Service]
+ExecStart=%h/.local/bin/game-memlog run
+Restart=on-failure
+RestartSec=30
+Nice=19
+IOSchedulingClass=idle
+CPUSchedulingPolicy=idle
+
+[Install]
+WantedBy=default.target
