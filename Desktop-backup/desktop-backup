@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
-# Nightly backup of $HOME to trucserver (restic -> rest-server over Tailscale).
+# Daily backup of $HOME to trucserver (restic -> rest-server over Tailscale).
 #
-#   desktop-backup              run a backup now (what restic-backup.service runs)
-#   desktop-backup <restic ...> run any restic command against the repo,
-#                               e.g. `desktop-backup snapshots`, `desktop-backup ls latest`,
-#                               `desktop-backup restore latest --target /tmp/r --include ~/x`
+#   desktop-backup               back up now
+#   desktop-backup --if-due H    back up only if the last good backup is older than H hours
+#                                (backup-then-suspend and the fallback timer use this)
+#   desktop-backup <restic ...>  run any restic command against the repo,
+#                                e.g. `desktop-backup snapshots`, `desktop-backup ls latest`,
+#                                `desktop-backup restore latest --target /tmp/r --include ~/x`
 #
 # Secrets: ~/.config/restic/{repo-password,http-password} (0600). Their source of truth
 # is Proton Pass, vault ENV_key: "Restic desktop backup repo (trucserver)" and
@@ -17,7 +19,6 @@ set -uo pipefail
 CONF=$HOME/.config/restic
 STATE=$HOME/.local/state/desktop-backup
 SERVER=100.100.80.93:8000
-WAKE_MARK=/run/backup-wake/stamp   # "woke" or "awake", written at 03:59 by the root backup-wake.service
 
 export RESTIC_REPOSITORY="rest:http://$SERVER/desktop/"
 export RESTIC_REST_USERNAME=desktop
@@ -26,12 +27,27 @@ export RESTIC_REST_PASSWORD
 export RESTIC_PASSWORD_FILE="$CONF/repo-password"
 export RESTIC_COMPRESSION=auto
 
+mkdir -p "$STATE"
+log() { printf '%s %s\n' "$(date +%T)" "$*"; }
+
+if [ "${1:-}" = --if-due ]; then
+	hours=${2:?usage: desktop-backup --if-due HOURS}
+	last_ok=$(python3 -c 'import json,sys
+try:
+    d = json.load(open(sys.argv[1]))
+    print(int(d["end"]) if d.get("ok") else 0)
+except Exception:
+    print(0)' "$STATE/last.json")
+	if [ $(( $(date +%s) - last_ok )) -lt $(( hours * 3600 )) ]; then
+		log "last good backup is under ${hours} h old; nothing to do"
+		exit 0
+	fi
+	shift 2
+fi
+
 if [ $# -gt 0 ]; then
 	exec restic "$@"
 fi
-
-mkdir -p "$STATE"
-log() { printf '%s %s\n' "$(date +%T)" "$*"; }
 
 exec 9>"$STATE/lock"
 if ! flock -n 9; then
@@ -39,16 +55,8 @@ if ! flock -n 9; then
 	exit 0
 fi
 
-# Was this run started by the 03:59 RTC wake? Then put the PC back to sleep afterwards.
-woken=0
-if [ "$(cat "$WAKE_MARK" 2>/dev/null)" = woke ] &&
-	[ $(( $(date +%s) - $(stat -c %Y "$WAKE_MARK") )) -lt 900 ]; then
-	woken=1
-	log "PC was woken for this backup"
-fi
-
-# Wi-Fi needs a moment after resume: wait up to 5 min for the server.
-for _ in $(seq 60); do
+# Wait up to a minute for the server (Wi-Fi blips).
+for _ in $(seq 12); do
 	curl -s -o /dev/null -m 4 "http://$SERVER/" && break
 	sleep 5
 done
@@ -59,7 +67,7 @@ done
 
 start=$(date +%s)
 log "backup starting"
-systemd-inhibit --what=sleep:idle --who=desktop-backup --why="Nightly backup to trucserver" \
+systemd-inhibit --what=sleep:idle --who=desktop-backup --why="Daily backup to trucserver" \
 	nice -n 19 ionice -c 3 \
 	restic backup "$HOME" \
 		--host TheAdenKingof --tag nightly \
@@ -69,7 +77,7 @@ rc=$?
 end=$(date +%s)
 # restic exit codes: 0 ok, 3 snapshot made but some files were unreadable, else failed.
 summary=$(grep '"message_type":"summary"' "$STATE/last-run.jsonl" | tail -1)
-python3 - "$rc" "$start" "$end" "$summary" "$STATE/last-run.err" >"$STATE/last.json" <<'PY'
+python3 - "$rc" "$start" "$end" "$summary" "$STATE/last-run.err" >"$STATE/last.json.tmp" <<'PY'
 import json, sys
 rc, start, end, summary, errfile = int(sys.argv[1]), int(sys.argv[2]), int(sys.argv[3]), sys.argv[4], sys.argv[5]
 s = json.loads(summary) if summary else {}
@@ -81,18 +89,8 @@ json.dump({
     "errors": err[-20:],
 }, sys.stdout, indent=1)
 PY
+mv "$STATE/last.json.tmp" "$STATE/last.json"
 log "backup finished: exit $rc after $(( (end - start) / 60 )) min"
 [ -s "$STATE/last-run.err" ] && tail -5 "$STATE/last-run.err"
-
-# Back to sleep only if we woke the PC and nobody has unlocked it since.
-if [ "$woken" = 1 ]; then
-	locked=$(qs -c caelestia ipc call lock isLocked 2>/dev/null)
-	if [ "$locked" = true ]; then
-		log "session still locked: suspending again"
-		systemctl suspend
-	else
-		log "session unlocked (or lock state unknown: '$locked'): staying awake"
-	fi
-fi
 
 [ "$rc" = 0 ] || [ "$rc" = 3 ]

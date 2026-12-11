@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Caelestia's idle "suspend" action (~/.config/caelestia/shell.json, 3600 s timeout).
+# By then the session is locked and the screens are already off (dpms off at 1800 s),
+# so this is the one moment a backup can run without lighting a screen at night.
+#
+#  1. If the last good backup is over 20 h old, back up now.
+#  2. Wait for any backup that is still running (e.g. one the fallback timer started).
+#  3. Suspend, unless you came back meanwhile: the lock screen is gone, or a monitor
+#     was turned back on (Caelestia's "dpms on" return action fires on input).
+set -uo pipefail
+LOG=$HOME/.local/state/desktop-backup/idle.log
+mkdir -p "${LOG%/*}"
+exec >>"$LOG" 2>&1
+log() { printf '%s %s\n' "$(date '+%F %T')" "$*"; }
+
+log "idle suspend reached"
+"$HOME/.local/bin/desktop-backup" --if-due 20
+flock "$HOME/.local/state/desktop-backup/lock" true   # wait out a running backup
+
+locked=$(qs -c caelestia ipc call lock isLocked 2>/dev/null)
+screens_on=$(hyprctl monitors -j 2>/dev/null | python3 -c 'import json,sys
+try: print(sum(1 for m in json.load(sys.stdin) if m.get("dpmsStatus")))
+except Exception: print(-1)')
+if [ "$locked" = true ] && [ "$screens_on" = 0 ]; then
+	log "still locked with screens off: suspending"
+	systemctl suspend
+else
+	log "you are back (locked=$locked, screens on=$screens_on): not suspending"
+fi

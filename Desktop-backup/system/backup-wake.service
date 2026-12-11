@@ -1,7 +1,0 @@
-# /etc/systemd/system/backup-wake.service
-[Unit]
-Description=Note whether the PC was woken for the nightly backup
-
-[Service]
-Type=oneshot
-ExecStart=/usr/local/libexec/backup-wake-mark

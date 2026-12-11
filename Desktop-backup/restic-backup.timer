@@ -1,11 +1,13 @@
 [Unit]
-Description=Nightly restic backup of $HOME to trucserver
+Description=Fallback restic backup of $HOME to trucserver
 
 [Timer]
-# The root backup-wake.timer wakes the PC from suspend at 03:59.
-OnCalendar=*-*-* 04:00:00
-# PC was off at 04:00: run once after the next boot instead.
+# The daily backup normally runs from Caelestia's idle suspend (backup-then-suspend),
+# with the screens already off. This catches days that never reach it: shutdowns,
+# manual suspends, the PC kept awake. It never wakes the PC.
+OnCalendar=hourly
 Persistent=true
+RandomizedDelaySec=5min
 
 [Install]
 WantedBy=timers.target

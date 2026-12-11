@@ -117,7 +117,7 @@ Caelestia picks colours from the wallpaper. These entries hook other apps into `
 | [Philips air purifier](./Philips-air-purifier/) | Control a Philips 3-in-1 purifier, fan and heater over local CoAP from an `Alt+F3` popup with a swing dial |
 | [Game memory logger](./Game-memory-logger/) | Find out what filled RAM and swap during a long game session before a crash or OOM kill |
 | [Trucserver firewall](./Trucserver-firewall/) | Make a home server reachable only over Tailscale with one nftables table, and move SSH off the LAN without breaking sync jobs |
-| [Desktop backup](./Desktop-backup/) | Back up `$HOME` every night to a home server with restic: the PC wakes itself at 4 am, skips what git ignores, and goes back to sleep |
+| [Desktop backup](./Desktop-backup/) | Back up `$HOME` every day to a home server with restic, right before the PC idles into suspend, skipping what git ignores |
 | [Journal black box](./Journal-black-box/) | Stream the desktop's journal to the server so the last lines before a hard freeze survive |
 | [Main PC card](./Main-PC-card/) | Wake or sleep the PC from a phone and see its backup status, without opening a port on the PC |
 

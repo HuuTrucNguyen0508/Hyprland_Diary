@@ -1,8 +1,8 @@
 [Unit]
-Description=Nightly restic backup of $HOME to trucserver
+Description=Fallback restic backup of $HOME to trucserver (only if none in 30 h)
 Documentation=file:///home/theadenkingof/Documents/Code/Hyprland_Diary/Desktop-backup/README.md
 
 [Service]
 Type=oneshot
-ExecStart=%h/.local/bin/desktop-backup
+ExecStart=%h/.local/bin/desktop-backup --if-due 30
 TimeoutStartSec=6h
