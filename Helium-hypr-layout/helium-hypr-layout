@@ -203,14 +203,17 @@ def cdp_call(ws: websocket.WebSocket, method: str, params: dict | None = None, t
 def set_prefs_via_cdp(port: int, layout: int, right_aligned: bool) -> None:
     version = cdp_http(port, "/json/version")
     browser_ws = version["webSocketDebuggerUrl"]
-    ws = websocket.create_connection(browser_ws, timeout=3)
+    ws = websocket.create_connection(browser_ws, timeout=3, suppress_origin=True)
     ws._helium_id = 0  # type: ignore[attr-defined]
     target_id = None
     try:
+        # background: a foreground tab hid the page you were reading for ~100 ms on every
+        # monitor change (tested 2026-12-01). hidden:true would avoid the tab entirely,
+        # but it still crashes Helium 0.22.
         created = cdp_call(
             ws,
             "Target.createTarget",
-            {"url": "chrome://settings/appearance"},
+            {"url": "chrome://settings/appearance", "background": True},
         )
         target_id = created["targetId"]
         attached = cdp_call(

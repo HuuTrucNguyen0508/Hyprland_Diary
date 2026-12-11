@@ -46,6 +46,7 @@ journalctl --user -u helium-hypr-layout -f
 1. `~/.local/bin/helium` launches the AppImage with `--remote-debugging-port=9333` (localhost only).
 2. `helium-hypr-layout --daemon` listens on Hyprland `socket2` (`movewindowv2`, `openwindow`, focus changes, …) and also polls about once a second.
 3. It picks the most recently focused Helium window, maps its monitor name through the config, and sets layout + tab side over CDP.
+   It opens `chrome://settings/appearance` as a background tab for ~50 ms (the only page allowed to set Helium prefs). Until 2026-12-01 it opened it in the foreground, which hid the page you were on for a moment at every monitor change. `hidden: true` targets would avoid the tab entirely but still crash Helium 0.22.
 4. If Helium is not listening on CDP, it writes `~/.config/net.imput.helium/Default/Preferences` so the next cold start matches.
 
 One Helium profile means one layout at a time. Two windows on different monitors will fight; the focused window wins.
