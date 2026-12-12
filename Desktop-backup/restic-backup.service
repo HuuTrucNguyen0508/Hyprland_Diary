@@ -5,4 +5,4 @@ Documentation=file:///home/theadenkingof/Documents/Code/Hyprland_Diary/Desktop-b
 [Service]
 Type=oneshot
 ExecStart=%h/.local/bin/desktop-backup --if-due 30
-TimeoutStartSec=6h
+TimeoutStartSec=12h

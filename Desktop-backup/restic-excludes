@@ -47,6 +47,7 @@
 # Local dev data owned by a container user (unreadable here; would fail every run)
 /home/theadenkingof/Documents/Code/storage-server/.local/data/storage
 /home/theadenkingof/.local/state/kainos-echo-gateway-backup-20261105
+/home/theadenkingof/.local/state/kainos-echo-gateway/sessions
 
 # Mail caches (mail itself lives on Proton; Thunderbird's ImapMail is a copy of the server)
 /home/theadenkingof/.local/share/protonmail
