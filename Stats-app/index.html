@@ -1346,24 +1346,25 @@ footer { color: var(--text-3); font-size: 12px; text-align: center; padding: 6px
     const ob = u.seen && flags.includes("OB"), low = ob && flags.includes("LB");
     let word, cls = "ups-state", note = "", noteBad = false;
     if (!u.seen) {
-      word = "Waiting";
-      note = "The main PC reads the UPS over USB while awake. No reading yet.";
+      word = u.error ? "Can't read the UPS" : "Waiting";
+      if (u.error) { cls += " bad"; noteBad = true; }
+      note = u.error ? u.error + ". Check the UPS USB cable on the server." : "No reading from the UPS yet.";
     } else if (!u.fresh) {
-      word = "Readings paused";
+      word = "No recent reading";
       const when = new Date((st.now - u.age) * 1000);
       const at = (when.toDateString() === new Date().toDateString() ? "" : when.toLocaleDateString() + " ") +
         when.toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"});
-      note = "The main PC reads the UPS over USB. " +
-        (st.awake === false ? "It’s asleep or off." : "It stopped sending readings.") + " Last seen " + at + ".";
+      note = "The server stopped getting UPS readings" + (u.error ? " (" + u.error + ")" : "") +
+        ". Last reading " + at + ".";
     } else if (u.error) {
       word = "Can't read the UPS"; cls += " bad"; noteBad = true;
-      note = u.error + ". Check the UPS USB cable on the PC.";
+      note = u.error + ". Check the UPS USB cable on the server.";
     } else if (low) {
       word = "Battery low"; cls += " bad"; noteBad = true;
-      note = "The PC is shutting itself down to save your work.";
+      note = "The main PC shuts down now, then the server.";
     } else if (ob) {
       word = "On battery"; cls += " warn";
-      note = "Both machines are on battery. If it doesn't come back, the PC shuts itself down when the battery runs low.";
+      note = "Both machines are on battery. If power doesn't come back, both shut down cleanly when the battery runs low.";
     } else if (flags.includes("OL")) {
       word = "On mains power"; cls += " good";
     } else {

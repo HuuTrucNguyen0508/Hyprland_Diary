@@ -22,6 +22,15 @@
                    "", f"Sent by the stats service on {host}, through Proton Mail Bridge."]
          msg = EmailMessage()
          msg["From"] = formataddr((unicode_bold(MAIL_FROM_NAME), cfg["username"]))
+@@ -624,7 +624,7 @@
+ 
+ def ups_line(u):
+     if not u.get("seen"):
+-        return "no reading from the PC yet"
++        return "no reading yet"
+     flags = u.get("status") or []
+     word = "battery low" if "LB" in flags else "on battery" if "OB" in flags else "on mains" if "OL" in flags else " ".join(flags)
+     bits = [word] + [f"{lbl} {u[k]:.0f}%" for lbl, k in (("battery", "charge"), ("load", "load")) if u.get(k) is not None]
 @@ -653,7 +653,7 @@
      if status:
          out += ['<p style="margin:18px 0 6px"><b>Right now:</b></p>',
@@ -32,18 +41,18 @@
                 f'Sent by the stats service on {e(host)}, through Proton Mail Bridge.</p></div>')
      return "".join(out)
 @@ -1085,7 +1085,7 @@
-
+ 
  COLLECTOR = None   # created in main
  MAINPC = None      # main PC card (mainpc.py), created in main
 -UPS = None         # the desktop's UPS (ups.py), created in main
 +UPS = None         # shared UPS (ups.py), created in main
-
-
+ 
+ 
  def pc_status():
 @@ -1094,6 +1094,65 @@
      return s
-
-
+ 
+ 
 +class PCStats:
 +    """One desktop snapshot and an hour of numeric rows, entirely in memory."""
 +
@@ -105,7 +114,7 @@
 +
  class Handler(BaseHTTPRequestHandler):
      server_version = "server-stats"
-
+ 
 @@ -1124,15 +1183,17 @@
          url = urlparse(self.path)
          q = parse_qs(url.query)
@@ -129,21 +138,24 @@
          elif path == "/api/temps":
              try:
                  rng = int(q.get("range", ["86400"])[0])
-@@ -1175,8 +1236,8 @@
+@@ -1175,8 +1236,12 @@
              self.send(403, b"forbidden\n", "text/plain")
              return
          path = urlparse(self.path).path
--        if path == "/api/pc/ups":
--            self.take_ups()
-+        if path in ("/api/pc/ups", "/api/pc/stats"):
++        if path == "/api/pc/stats":
 +            self.take_push(path)
++            return
+         if path == "/api/pc/ups":
+-            self.take_ups()
++            # The server reads the UPS itself since the USB cable moved here (2026-12-14).
++            self.send(410, b"gone: trucserver reads the UPS directly\n", "text/plain")
              return
          if path == "/api/pc/wake":
              ok = MAINPC.wake()
-@@ -1189,19 +1250,24 @@
+@@ -1189,22 +1254,23 @@
              return
          self.send(202 if ok else 409, json.dumps(pc_status()).encode(), "application/json")
-
+ 
 -    def take_ups(self):
 -        # Pushed by the desktop's ups-push service; only the desktop may report its UPS.
 +    def take_push(self, path):
@@ -154,18 +166,31 @@
          try:
              n = int(self.headers.get("Content-Length", "0"))
 -            if not 0 < n <= ups.MAX_BODY:
-+            limit = 16384 if path == "/api/pc/stats" else ups.MAX_BODY
-+            if not 0 < n <= limit:
++            if not 0 < n <= 16384:
                  raise ValueError("bad length")
              data = json.loads(self.rfile.read(n))
              if not isinstance(data, dict):
                  raise ValueError("not an object")
 -        except ValueError:
-+            if path == "/api/pc/stats":
-+                PC_STATS.ingest(data)
-+                self.send_json({"accepted": True})
-+                return
++            PC_STATS.ingest(data)
 +        except (ValueError, RecursionError):
              self.send(400, b"bad request\n", "text/plain")
              return
-         self.send_json({"accepted": UPS.ingest(data)})
+-        self.send_json({"accepted": UPS.ingest(data)})
++        self.send_json({"accepted": True})
+ 
+ 
+ class Server(ThreadingHTTPServer):
+@@ -1231,9 +1297,11 @@
+     COLLECTOR = Collector()
+     threading.Thread(target=COLLECTOR.run, daemon=True).start()
+     MAINPC = mainpc.MainPC(COLLECTOR.store, Alarm, fmt_dur, fmt_time)
+-    UPS = ups.UPS(COLLECTOR.store)
++    UPS = ups.UPS(COLLECTOR.store, DATA_DIR)
++    threading.Thread(target=UPS.run, daemon=True).start()
+ 
+     def shutdown(signum, frame):
++        UPS.on_stop()
+         with COLLECTOR.wlock:
+             COLLECTOR.flush()            # keep the partial 10-minute window
+         COLLECTOR.save_state(time.time())

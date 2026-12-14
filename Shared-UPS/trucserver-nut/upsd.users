@@ -1,0 +1,7 @@
+[upsmon-local]
+    password = <random hex, see the live file>
+    upsmon primary
+
+[upsmon-mainpc]
+    password = <random hex, see the live file>
+    upsmon secondary

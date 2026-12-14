@@ -121,5 +121,6 @@ Caelestia picks colours from the wallpaper. These entries hook other apps into `
 | [Journal black box](./Journal-black-box/) | Stream the desktop's journal to the server so the last lines before a hard freeze survive |
 | [Home stats app](./Stats-app/) | Install a phone dashboard for the server, desktop and shared UPS over Tailscale |
 | [Main PC card](./Main-PC-card/) | Wake or sleep the PC from a phone and see its backup status, without opening a port on the PC |
+| [Shared UPS](./Shared-UPS/) | Run two machines off one UPS with one USB cable: NUT primary on the always-on server, the PC as a network secondary |
 
 

@@ -2,7 +2,7 @@
 
 ## Start here
 
-Use this app to check a home server and a gaming PC from a phone over Tailscale. Both machines share a Green Cell UPS. The desktop reads it over USB, so the app pauses the readings while the desktop sleeps.
+Use this app to check a home server and a gaming PC from a phone over Tailscale. Both machines share a Green Cell UPS, read by the server over USB (see [Shared UPS](../Shared-UPS/)).
 
 1. Connect the phone to Tailscale.
 2. Open [Home stats](https://trucserver.taila3d69a.ts.net:8443/) in Chrome.
@@ -18,7 +18,7 @@ The December 2026 update moved the PC controls into their own tab. The tabs sit 
 |---|---|
 | [Server](https://trucserver.taila3d69a.ts.net:8443/#server) | Live stats, events, alerts, temperature history, processes, disks, network and services. Email links open this tab. |
 | [Main PC](https://trucserver.taila3d69a.ts.net:8443/#pc) | Wake, sleep, shut down, backup status and desktop stats. Tap a metric for a 15-minute or one-hour chart. The temperature chart includes both CPU and GPU. |
-| Shared UPS | Battery, estimated runtime, combined load, input voltage and last cut. Readings disappear after 45 seconds without a report or if NUT reports an error. |
+| Shared UPS | Battery, estimated runtime, combined load, input voltage and last cut. The server reads NUT every 5 seconds. Readings disappear after 45 seconds without one or after two failed reads in a row. |
 
 The desktop posts every five seconds and scans processes every 15 seconds. The GPU reader keeps one `nvidia-smi` process running. The network total counts physical devices only. Tailscale appears separately in the interface list. The disk list shows one mount per local device.
 
@@ -34,18 +34,18 @@ Prefer the live paths if these copies drift. The server files live under `~/.loc
 |---|---|
 | `index.html` | Server page, styles and JavaScript |
 | `statsd.patch` | Changes to the server's `statsd.py` against the December 14 backup. Apply once with `patch -p1 < statsd.patch` in a copy of that directory. |
-| `ups.py` | Shared UPS readings and existing power events |
 | `manifest.webmanifest`, `sw.js` | App shortcuts, install settings and offline startup |
 | `icon-192.png`, `icon-512.png`, `maskable.png`, `apple-touch-icon.png` | Install icons based on the original favicon |
-| `pc-stats-push`, `ups-push` | Desktop scripts in `~/.local/bin/` |
-| `pc-stats-push.service`, `ups-push.service` | Desktop units in `~/.config/systemd/user/` |
+| `pc-stats-push` | Desktop script in `~/.local/bin/` |
+| `pc-stats-push.service` | Desktop unit in `~/.config/systemd/user/` |
+| `../Shared-UPS/ups.py` | Server-side UPS reader and power events |
 
 ## Check or restart
 
-On the desktop, check both senders and the command listener. A fresh sample should include 24 CPU threads on this PC.
+On the desktop, check the stats sender and the command listener. A fresh sample should include 24 CPU threads on this PC.
 
 ```sh
-systemctl --user status pc-stats-push ups-push pc-remote-agent
+systemctl --user status pc-stats-push pc-remote-agent
 systemctl --user restart pc-stats-push
 curl -fsS http://100.100.80.93:9101/api/pc/stats | jq '[.fresh, (.now.threads | length)]'
 curl -fsS https://trucserver.taila3d69a.ts.net:8443/api/pc | jq '{awake, agent, ups}'
@@ -63,7 +63,7 @@ tailscale serve --bg --https=8443 http://100.100.80.93:9101
 
 ## Roll back
 
-On the desktop, run `systemctl --user disable --now pc-stats-push`. Leave `ups-push` and `pc-remote-agent` running.
+On the desktop, run `systemctl --user disable --now pc-stats-push`. Leave `pc-remote-agent` running.
 
 On trucserver, restore the changed files without replacing logs, the mail queue or events. Remove only port 8443. T3 Code uses the default HTTPS port.
 
@@ -81,4 +81,5 @@ After rollback, use the HTTP page and remove the installed app or clear site dat
 ## Related
 
 - [Main PC controls and backup](../Main-PC-card/)
+- [Shared UPS](../Shared-UPS/)
 - [Tailnet firewall](../Trucserver-firewall/)

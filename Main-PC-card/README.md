@@ -9,7 +9,7 @@ Open the [Main PC tab](https://trucserver.taila3d69a.ts.net:8443/#pc) over Tails
 - The backup tiles show age, snapshot count and stored size. Stale backup alerts stay on the Server tab and in email.
 - If sleep does nothing, check `systemctl --user status pc-remote-agent` on the desktop.
 
-The [Home stats app](../Stats-app/) puts shared power above both tabs. The UPS load includes the server and desktop. Only the desktop has the USB cable, so readings pause when it sleeps or shuts down.
+The [Home stats app](../Stats-app/) puts shared power above both tabs. The UPS load includes the server and desktop. The server holds the UPS USB cable since December 14, 2026, so readings continue while the PC sleeps ([Shared UPS](../Shared-UPS/)).
 
 Below the controls, the PC tab shows CPU and GPU history, a thread grid, RAM, swap, storage, network rates and top programs. These samples stay in memory for up to an hour and never trigger alerts. When readings stop, the controls stay visible with the last sample time.
 
@@ -31,7 +31,7 @@ Added December 2026 with the home server. Waking already worked from a shell (`~
 The page and desktop use two request checks.
 
 - POSTs need an `X-Stats-Page: 1` header. A custom header forces a CORS preflight, which this server never answers, so a random web page open on a tailnet device can't trigger a wake or a sleep.
-- The server accepts command polls, stats uploads and UPS uploads only from the desktop’s Tailscale IP.
+- The server accepts command polls and stats uploads only from the desktop’s Tailscale IP.
 
 ## Live paths
 
@@ -44,7 +44,7 @@ Prefer the live files if the copies here drift.
 | Card markup, CSS, JS | trucserver `~/.local/share/server-stats/index.html` |
 | Wake script | trucserver `~/bin/wake-mainpc` |
 | Desktop agent | `~/.local/bin/pc-remote-agent`, `~/.config/systemd/user/pc-remote-agent.service` |
-| Desktop stats and shared power | `~/.local/bin/pc-stats-push` and `~/.local/bin/ups-push` on the PC, with matching user units |
+| Desktop stats | `~/.local/bin/pc-stats-push` on the PC, with its user unit |
 | Original pre-change copies | trucserver `~/.local/share/server-stats-backups/2026-12-11/` |
 
 ## Commands
