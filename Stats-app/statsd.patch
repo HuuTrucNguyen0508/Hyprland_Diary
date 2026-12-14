@@ -1,0 +1,171 @@
+--- a/statsd.py
++++ b/statsd.py
+@@ -470,7 +470,7 @@
+ MAIL_COOLDOWN_CRIT = 300  # ... or per 5 min when something critical is waiting
+ MAIL_RETRY = 120          # retry delay when sending fails (Wi-Fi or Bridge down)
+ MAIL_MAX_QUEUE = 200
+-PAGE_URL = os.environ.get("PAGE_URL", f"http://{LISTEN_HOST}:{LISTEN_PORT}")
++PAGE_URL = os.environ.get("PAGE_URL", "https://trucserver.taila3d69a.ts.net:8443")
+ # Warnings worth an email; the rest (busy CPU, weak Wi-Fi, disk waits) only go to the page.
+ MAIL_WARN_KINDS = {"backup_stale", "hot", "throttled", "mem_high", "swap_high", "disk_full", "reboot", "monitor_gap", "power"}
+ MAIL_FROM_NAME = os.environ.get("MAIL_FROM_NAME", "Truc Server")   # shown in bold as the sender
+@@ -577,10 +577,10 @@
+             lines += ["", "This email was delayed: the server could not send it earlier (Wi-Fi, Bridge or power down)."]
+         status = self.status_fn()
+         if UPS and any(e["kind"] == "power" for e in events):
+-            status = list(status) + [f"{'Main PC UPS':<17}{ups_line(UPS.status())}"]
++            status = list(status) + [f"{'Shared UPS':<17}{ups_line(UPS.status())}"]
+         if status:
+             lines += ["", "Right now:", ""] + [f"  {s}" for s in status]
+-        lines += ["", f"Live page: {PAGE_URL}", f"Full event list: {PAGE_URL}/events.json",
++        lines += ["", f"Live page: {PAGE_URL}/#server", f"Full event list: {PAGE_URL}/events.json",
+                   "", f"Sent by the stats service on {host}, through Proton Mail Bridge."]
+         msg = EmailMessage()
+         msg["From"] = formataddr((unicode_bold(MAIL_FROM_NAME), cfg["username"]))
+@@ -653,7 +653,7 @@
+     if status:
+         out += ['<p style="margin:18px 0 6px"><b>Right now:</b></p>',
+                 f'<table style="border-collapse:collapse;font-size:14px">{now_rows}</table>']
+-    out.append(f'<p style="margin:18px 0 0;font-size:13px;color:#5f5f5c"><a href="{e(PAGE_URL)}">Live page</a> · '
++    out.append(f'<p style="margin:18px 0 0;font-size:13px;color:#5f5f5c"><a href="{e(PAGE_URL)}/#server">Live page</a> · '
+                f'<a href="{e(PAGE_URL)}/events.json">Full event list</a><br>'
+                f'Sent by the stats service on {e(host)}, through Proton Mail Bridge.</p></div>')
+     return "".join(out)
+@@ -1085,7 +1085,7 @@
+
+ COLLECTOR = None   # created in main
+ MAINPC = None      # main PC card (mainpc.py), created in main
+-UPS = None         # the desktop's UPS (ups.py), created in main
++UPS = None         # shared UPS (ups.py), created in main
+
+
+ def pc_status():
+@@ -1094,6 +1094,65 @@
+     return s
+
+
++class PCStats:
++    """One desktop snapshot and an hour of numeric rows, entirely in memory."""
++
++    def __init__(self):
++        self.lock = threading.Lock()
++        self.latest = None
++        self.rows = deque(maxlen=720)
++
++    def ingest(self, data):
++        def number(n):
++            return type(n) in (float, int) and -1e15 < n < 1e15
++
++        def vector(v, length):
++            return isinstance(v, list) and len(v) == length and all(map(number, v))
++
++        if not all(number(data.get(k)) for k in ("cpu", "rx", "tx", "uptime")):
++            raise ValueError
++        if not all(data.get(k) is None or number(data[k]) for k in ("temp", "mhz")):
++            raise ValueError
++        if not all(vector(data.get(k), 2) for k in ("ram", "swap", "disk")) or not vector(data.get("load"), 3):
++            raise ValueError
++        if data["ram"][1] <= 0 or not isinstance(data.get("threads"), list) or not all(map(number, data["threads"])):
++            raise ValueError
++        gpu = data.get("gpu")
++        if not isinstance(gpu, dict) or not all(map(number, gpu.values())):
++            raise ValueError
++        for key, width in (("storage", 3), ("interfaces", 4), ("busy", 2), ("big", 2)):
++            if not isinstance(data.get(key), list):
++                raise ValueError
++            for row in data[key]:
++                if not isinstance(row, list) or len(row) != width or not isinstance(row[0], str):
++                    raise ValueError
++                if key == "interfaces" and not isinstance(row[-1], bool):
++                    raise ValueError
++                if not all(map(number, row[1:3])):
++                    raise ValueError
++        with self.lock:
++            now = time.time()
++            self.latest = data
++            self.rows.append([now, data["cpu"], gpu.get("pct"), round(100 * data["ram"][0] / data["ram"][1], 1),
++                              data.get("temp"), gpu.get("temp"), data["rx"], data["tx"]])
++
++    def snapshot(self, since):
++        with self.lock:
++            now = time.time()
++            return {"now": self.latest, "at": self.rows[-1][0] if self.rows else None,
++                    "fresh": bool(self.rows and now - self.rows[-1][0] < 20),
++                    "fields": ["t", "cpu", "gpu", "mem", "temp", "gpu_temp", "rx", "tx"],
++                    "history": [row for row in self.rows if row[0] > max(since, now - 3600)]}
++
++
++PC_STATS = PCStats()
++ASSETS = {"/": ("index.html", "text/html; charset=utf-8"),
++          "/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json"),
++          "/sw.js": ("sw.js", "text/javascript; charset=utf-8")}
++for icon in ("icon-192.png", "icon-512.png", "maskable.png", "apple-touch-icon.png"):
++    ASSETS["/" + icon] = (icon, "image/png")
++
++
+ class Handler(BaseHTTPRequestHandler):
+     server_version = "server-stats"
+
+@@ -1124,15 +1183,17 @@
+         url = urlparse(self.path)
+         q = parse_qs(url.query)
+         path = url.path
+-        if path == "/":
+-            with open(os.path.join(HERE, "index.html"), "rb") as f:
+-                self.send(200, f.read(), "text/html; charset=utf-8")
+-        elif path == "/api/stats":
++        if path in ASSETS:
++            filename, mime = ASSETS[path]
++            with open(os.path.join(HERE, filename), "rb") as f:
++                self.send(200, f.read(), mime)
++        elif path in ("/api/stats", "/api/pc/stats"):
+             try:
+                 since = float(q.get("since", ["0"])[0])
+             except ValueError:
+                 since = 0.0
+-            self.send_json(COLLECTOR.snapshot(since))
++            source = PC_STATS if path == "/api/pc/stats" else COLLECTOR
++            self.send_json(source.snapshot(since))
+         elif path == "/api/temps":
+             try:
+                 rng = int(q.get("range", ["86400"])[0])
+@@ -1175,8 +1236,8 @@
+             self.send(403, b"forbidden\n", "text/plain")
+             return
+         path = urlparse(self.path).path
+-        if path == "/api/pc/ups":
+-            self.take_ups()
++        if path in ("/api/pc/ups", "/api/pc/stats"):
++            self.take_push(path)
+             return
+         if path == "/api/pc/wake":
+             ok = MAINPC.wake()
+@@ -1189,19 +1250,24 @@
+             return
+         self.send(202 if ok else 409, json.dumps(pc_status()).encode(), "application/json")
+
+-    def take_ups(self):
+-        # Pushed by the desktop's ups-push service; only the desktop may report its UPS.
++    def take_push(self, path):
++        # Trust only the TCP peer. Tailscale Serve is never the desktop.
+         if self.client_address[0] != mainpc.PC_IP:
+             self.send(403, b"forbidden\n", "text/plain")
+             return
+         try:
+             n = int(self.headers.get("Content-Length", "0"))
+-            if not 0 < n <= ups.MAX_BODY:
++            limit = 16384 if path == "/api/pc/stats" else ups.MAX_BODY
++            if not 0 < n <= limit:
+                 raise ValueError("bad length")
+             data = json.loads(self.rfile.read(n))
+             if not isinstance(data, dict):
+                 raise ValueError("not an object")
+-        except ValueError:
++            if path == "/api/pc/stats":
++                PC_STATS.ingest(data)
++                self.send_json({"accepted": True})
++                return
++        except (ValueError, RecursionError):
+             self.send(400, b"bad request\n", "text/plain")
+             return
+         self.send_json({"accepted": UPS.ingest(data)})

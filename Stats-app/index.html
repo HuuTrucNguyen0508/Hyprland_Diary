@@ -1,0 +1,1453 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Home stats</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="theme-color" content="#121314" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f6f6f4" media="(prefers-color-scheme: light)">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23257de0'/%3E%3Cpath d='M6 20l5-6 4 4 5-8 6 7' fill='none' stroke='white' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<style>
+:root {
+  color-scheme: light;
+  --bg: #f6f6f4;
+  --surface: #ffffff;
+  --surface-2: #efefec;
+  --border: #e3e3de;
+  --text: #191919;
+  --text-2: #5f5f5c;
+  --text-3: #8a8a86;
+  --grid: #e8e8e4;
+  --series-1: #257de0;
+  --series-2: #f47230;
+  --track: #e4e4df;
+  --good: #0aac23;
+  --warning: #fbb315;
+  --serious: #f18a59;
+  --critical: #dc3c3d;
+  --good-text: #006c10;
+  --critical-text: #b42324;
+  --accent-ring: rgba(37,125,224,.35);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #121314;
+    --surface: #1b1c1e;
+    --surface-2: #242528;
+    --border: #2c2d31;
+    --text: #efefef;
+    --text-2: #a5a5a2;
+    --text-3: #77777a;
+    --grid: #2a2b2f;
+    --series-1: #338ced;
+    --series-2: #e76624;
+    --track: #2e2f33;
+    --good-text: #3ccf55;
+    --critical-text: #f07374;
+    --accent-ring: rgba(51,140,237,.45);
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #121314; --surface: #1b1c1e; --surface-2: #242528; --border: #2c2d31;
+  --text: #efefef; --text-2: #a5a5a2; --text-3: #77777a; --grid: #2a2b2f;
+  --series-1: #338ced; --series-2: #e76624; --track: #2e2f33;
+  --good-text: #3ccf55; --critical-text: #f07374; --accent-ring: rgba(51,140,237,.45);
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font: 15px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-variant-numeric: tabular-nums;
+  -webkit-text-size-adjust: 100%;
+  padding: max(12px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom));
+}
+main { max-width: 760px; margin: 0 auto; display: grid; gap: 12px; }
+
+header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 2px 2px; }
+h1 { font-size: 22px; line-height: 1.2; margin: 0; font-weight: 650; letter-spacing: -.01em; }
+.sub { color: var(--text-2); font-size: 13px; margin-top: 2px; }
+.live { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 550;
+  padding: 5px 10px; border-radius: 999px; background: var(--surface); border: 1px solid var(--border); white-space: nowrap; }
+.live .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--good); }
+.live.ok .dot { animation: pulse 2s ease-in-out infinite; }
+.live.stale .dot { background: var(--warning); }
+.live.down .dot { background: var(--critical); }
+@keyframes pulse { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .live.ok .dot { animation: none; } }
+
+.banner { display: none; background: var(--surface); border: 1px solid var(--critical); color: var(--critical-text);
+  border-radius: 12px; padding: 10px 12px; font-size: 14px; }
+.banner.show { display: block; }
+
+.tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.tile { all: unset; box-sizing: border-box; cursor: pointer; background: var(--surface); border: 1px solid var(--border);
+  border-radius: 14px; padding: 12px 12px 8px; display: flex; flex-direction: column; min-width: 0;
+  -webkit-tap-highlight-color: transparent; }
+.tile:focus-visible { outline: 2px solid var(--series-1); outline-offset: 2px; }
+.tile[aria-pressed="true"] { border-color: var(--series-1); box-shadow: 0 0 0 3px var(--accent-ring); }
+.tile .label { font-size: 13px; color: var(--text-2); }
+.tile .value { font-size: 28px; font-weight: 650; line-height: 1.15; margin-top: 2px; letter-spacing: -.02em; white-space: nowrap; }
+.tile .value small { font-size: 15px; font-weight: 550; color: var(--text-2); margin-left: 1px; }
+.tile .meta { font-size: 12px; color: var(--text-3); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tile svg { width: 100%; height: 34px; margin-top: 6px; display: block; overflow: visible; }
+.net-value { font-size: 17px !important; line-height: 1.35 !important; margin-top: 4px !important; }
+.net-value .arrow { display: inline-block; width: 1.1em; color: var(--text-3); font-weight: 500; }
+
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 14px; min-width: 0; }
+.card h2 { font-size: 15px; margin: 0; font-weight: 620; }
+.card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+.muted { color: var(--text-2); font-size: 13px; }
+
+.seg { display: inline-flex; background: var(--surface-2); border-radius: 9px; padding: 2px; }
+.seg button { all: unset; cursor: pointer; font-size: 13px; font-weight: 550; padding: 4px 10px; border-radius: 7px; color: var(--text-2); }
+.seg button[aria-pressed="true"] { background: var(--surface); color: var(--text); box-shadow: 0 1px 2px rgba(0,0,0,.12); }
+.seg button:focus-visible { outline: 2px solid var(--series-1); }
+
+.stats-row { display: flex; gap: 4px 18px; margin: 2px 0 8px; font-size: 13px; color: var(--text-2); flex-wrap: wrap; }
+.stats-row b { color: var(--text); font-weight: 600; }
+.legend[hidden] { display: none; }
+.legend { display: flex; gap: 14px; font-size: 13px; color: var(--text-2); margin-bottom: 6px; }
+.legend i { display: inline-block; width: 12px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 5px; }
+.chart-wrap { position: relative; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.chart-wrap svg { display: block; width: 100%; height: 190px; }
+.chart-wrap text { font-size: 11px; fill: var(--text-3); }
+.tip { position: absolute; top: 0; pointer-events: none; background: var(--text); color: var(--surface);
+  border-radius: 8px; padding: 6px 9px; font-size: 12px; line-height: 1.35; white-space: nowrap; opacity: 0;
+  transform: translateX(-50%); transition: opacity .1s; z-index: 2; }
+.tip.show { opacity: 1; }
+.tip b { font-size: 14px; font-weight: 650; }
+.tip .t { opacity: .7; }
+.tip i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; }
+
+.rows { display: grid; gap: 12px; }
+.meter-row { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; align-items: baseline; }
+.meter-row .name { font-size: 14px; }
+.meter-row .num { font-size: 13px; color: var(--text-2); text-align: right; }
+.meter { grid-column: 1 / -1; height: 8px; border-radius: 999px; background: var(--track); overflow: hidden; }
+.meter > span { display: block; height: 100%; border-radius: 999px; background: var(--good); transition: width .4s ease; min-width: 0; }
+.meter.warning > span { background: var(--warning); }
+.meter.serious > span { background: var(--serious); }
+.meter.critical > span { background: var(--critical); }
+
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+@media (max-width: 560px) { .grid2 { grid-template-columns: 1fr; } }
+.kv { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.kv div { background: var(--surface-2); border-radius: 10px; padding: 8px 10px; min-width: 0; }
+.kv span { display: block; font-size: 12px; color: var(--text-2); }
+.kv b { font-size: 17px; font-weight: 620; white-space: nowrap; }
+
+.list { display: grid; }
+.list .item { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 0; border-top: 1px solid var(--border); font-size: 14px; }
+.list .item:first-child { border-top: 0; padding-top: 2px; }
+.list .item .r { color: var(--text-2); font-size: 13px; text-align: right; white-space: nowrap; }
+.status { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 550; }
+.status svg { width: 16px; height: 16px; flex: none; }
+.status.good { color: var(--good-text); }
+.status.bad { color: var(--critical-text); }
+.status.other { color: var(--text-2); }
+code { font: 13px ui-monospace, SFMono-Regular, Menlo, monospace; }
+
+.kv4 { grid-template-columns: repeat(4, 1fr); margin-bottom: 12px; }
+@media (max-width: 560px) { .kv4 { grid-template-columns: 1fr 1fr; } }
+.legend i.band { height: 10px; background: var(--series-1); opacity: .25; }
+.note { margin: 10px 0 0; font-size: 13px; color: var(--text-2); }
+.note b { color: var(--text); font-weight: 600; }
+.note .flag { color: var(--critical-text); font-weight: 600; }
+
+.legend i.mark { width: 8px; height: 8px; border-radius: 50%; background: var(--serious); }
+.ev { display: grid; grid-template-columns: 18px 1fr; gap: 2px 10px; padding: 10px 0; border-top: 1px solid var(--border); }
+.ev:first-child { border-top: 0; padding-top: 2px; }
+.ev svg { width: 16px; height: 16px; margin-top: 2px; }
+.ev .msg { font-size: 14px; line-height: 1.4; overflow-wrap: anywhere; }
+.ev .when { grid-column: 2; font-size: 12px; color: var(--text-3); }
+.ev.critical svg, .ev.critical .lvl { color: var(--critical-text); }
+.ev.warning svg { color: var(--warning); }
+.ev.warning .lvl { color: var(--text-2); }
+.ev.ok svg { color: var(--good-text); }
+.ev.info svg { color: var(--text-3); }
+.lvl { font-weight: 600; }
+.empty { font-size: 14px; color: var(--text-2); padding: 2px 0; }
+.more { all: unset; cursor: pointer; display: block; margin: 10px auto 0; font-size: 13px; font-weight: 550;
+  color: var(--series-1); padding: 6px 12px; border-radius: 8px; }
+.more[hidden] { display: none; }
+.more:focus-visible { outline: 2px solid var(--series-1); }
+.list .item code { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.list .item .r b { color: var(--text); font-weight: 600; }
+footer a { color: var(--series-1); text-decoration: none; }
+footer a:focus-visible { outline: 2px solid var(--series-1); }
+
+/* Main PC card: wake / sleep / shut down the desktop, and its nightly backup */
+.pc-state { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 550; color: var(--text-2); white-space: nowrap; }
+.pc-state .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--text-3); }
+.pc-state.awake { color: var(--good-text); }
+.pc-state.awake .dot { background: var(--good); }
+.pc-state.busy .dot { background: var(--warning); animation: pulse 1.2s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .pc-state.busy .dot { animation: none; } }
+.pc-action { all: unset; box-sizing: border-box; display: block; width: 100%; min-height: 46px; padding: 12px 14px;
+  border-radius: 11px; text-align: center; cursor: pointer; font-size: 15px; font-weight: 620;
+  background: #1f6fcb; color: #fff; -webkit-tap-highlight-color: transparent; }
+.pc-action.quiet { background: var(--surface-2); color: var(--text); }
+.pc-action.confirm { background: #c5302f; color: #fff; }
+.pc-action:disabled { cursor: default; opacity: .6; }
+.pc-action:focus-visible { outline: 2px solid var(--series-1); outline-offset: 2px; }
+.pc-action[hidden] { display: none; }
+.pc-actions { display: grid; grid-template-columns: 1fr; gap: 8px; }
+.pc-actions.two { grid-template-columns: 1fr 1fr; }
+.pc-msg { margin: 8px 0 0; font-size: 13px; color: var(--text-2); min-height: 1.4em; }
+.pc-msg.bad { color: var(--critical-text); }
+#pc-backup { margin-top: 12px; }
+
+
+/* Shared power */
+.ups-state { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 550; color: var(--text-2); white-space: nowrap; }
+.ups-state .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--text-3); }
+.ups-state.good { color: var(--good-text); }
+.ups-state.good .dot { background: var(--good); }
+.ups-state.warn { color: var(--text); }
+.ups-state.warn .dot { background: var(--warning); animation: pulse 1.2s ease-in-out infinite; }
+.ups-state.bad { color: var(--critical-text); }
+.ups-state.bad .dot { background: var(--critical); animation: pulse 1.2s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .ups-state .dot { animation: none !important; } }
+.ups-note { margin: 8px 0 0; font-size: 13px; color: var(--text-2); }
+.ups-note.bad { color: var(--critical-text); }
+.ups-note:empty { display: none; }
+[hidden] { display: none !important; }
+main { grid-template-columns: minmax(0, 1fr); }
+.view { display: contents; }
+.seg button, .more, footer a {
+  box-sizing: border-box; min-height: 44px; min-width: 44px; text-align: center;
+}
+footer a { display: inline-flex; align-items: center; justify-content: center; }
+.card-head, .ups-head { flex-wrap: wrap; }
+#views { flex: none; }
+@media (min-width: 661px) {
+  header { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
+  #live { justify-self: end; }
+}
+@media (max-width: 400px) {
+  #pc-backup b { font-size: 15px; }
+  #pc-backup div { padding-inline: 8px; }
+}
+#views button { padding-inline: 18px; font-size: 14px; }
+#views button:focus-visible { outline-offset: -2px; }
+@media (max-width: 660px) {
+  body { padding-bottom: calc(86px + env(safe-area-inset-bottom)); }
+  #views {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 6px; position: fixed; z-index: 5;
+    bottom: 0; left: 0; right: 0; border-top: 1px solid var(--border); border-radius: 0;
+    background: var(--surface); padding: 7px 16px calc(7px + env(safe-area-inset-bottom));
+  }
+  #views button[aria-pressed=true] { background: var(--surface-2); box-shadow: none; }
+}
+.ups-head { margin: 0; }
+.ups-note:not(:empty) { margin-bottom: 10px; }
+.ups .sub { margin: 0 0 10px; }
+.ups .kv { margin-top: 0; }
+.ups-data { display: grid; gap: 12px; align-items: center; }
+@media (min-width: 680px) {
+  .ups-data { grid-template-columns: 1fr 1.4fr; gap: 24px; }
+  .tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  #pc-tiles { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  #pc-tiles .net-value { font-size: 15px !important; }
+}
+@media (max-width: 679px) {
+  #pc-tiles [data-metric="net"] { grid-column: 1/-1; }
+  #pc-net { display: flex; gap: 14px; flex-wrap: wrap; }
+}
+#pc-tiles .meta { color: var(--text-2); white-space: normal; }
+#pc-tiles svg { margin-top: auto; }
+#pc-tiles .value { margin-bottom: 4px; }
+#pc-threads { display: grid; gap: 5px; grid-template-columns: repeat(6, minmax(0,1fr)); }
+#pc-threads div { border-radius: 6px; text-align: center; padding: 5px 0; font-size: 13px; font-weight: 600; }
+#pc-threads small { font-size: 11px; display: block; color: var(--text-2); font-weight: 400; }
+#pc-details .meter > span, .pc-action.confirm { background: var(--series-1); }
+#pc-details .name { overflow-wrap: anywhere; }
+#pc-details .card-head:not(:first-child) { margin-top: 14px; }
+#pc-io { grid-template-columns: 1fr 1fr; }
+.kv b { white-space: normal; overflow-wrap: anywhere; }
+body.pc { --series-2: #76899e; }
+body.pc .live:not(.ok) .dot { background: var(--text-3); }
+body.pc .ups { --warning: var(--series-1); --critical: var(--series-1); --critical-text: var(--text); }
+body.pc .ups-state .dot, .pc-state .dot { display: none; }
+body.pc .ups .meter > span { background: var(--series-1); }
+body.pc .ups-state.good, .pc-state.awake { color: var(--text-2); }
+.offline #ups, .offline #pc-controls, .offline #server-content, .offline #server-tiles,
+.offline #pc-details, .offline #pc-tiles, .offline #chart-card { display: none; }
+#offline { color: var(--text-2); }
+@media (prefers-reduced-motion: reduce) { .meter > span { transition: none; } }
+
+footer { color: var(--text-3); font-size: 12px; text-align: center; padding: 6px 0 0; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1 id="host">Server</h1>
+      <div class="sub" id="uptime">Connecting…</div>
+    </div>
+    <nav id="views" class="seg" aria-label="Machine">
+      <button data-view="server" aria-pressed="true">Server</button>
+      <button data-view="pc" aria-pressed="false">Main PC</button>
+    </nav>
+    <div class="live" id="live" role="status"><span class="dot"></span><span id="live-text">Connecting</span></div>
+  </header>
+
+  <div id="offline" role="status" class="card" hidden>Server unreachable. Check Tailscale and your connection. Retrying…</div>
+  <section class="card ups" id="ups" hidden>
+    <div class="card-head ups-head">
+      <h2>Shared UPS</h2>
+      <span class="ups-state" id="ups-state" role="status"><span class="dot"></span><span id="ups-state-text"></span></span>
+    </div>
+    <div class="sub">Powers the server and main PC</div>
+    <p class="ups-note" id="ups-note" aria-live="polite"></p>
+    <div class="ups-data" id="ups-data">
+      <div id="ups-battery"></div>
+      <div class="kv" id="ups-kv" aria-label="UPS readings"></div>
+    </div>
+  </section>
+  <section class="card" id="pc-controls" hidden aria-labelledby="h-pc">
+    <div class="card-head">
+      <h2 id="h-pc">Power and backup</h2>
+      <span class="pc-state" id="pc-state" role="status"><span class="dot"></span><span id="pc-state-text">Checking</span></span>
+    </div>
+    <div class="pc-actions" id="pc-actions">
+      <button class="pc-action" id="pc-action" disabled>Checking…</button>
+      <button class="pc-action quiet" id="pc-off" hidden>Shut down PC</button>
+    </div>
+    <p class="pc-msg" id="pc-msg" aria-live="polite"></p>
+    <div class="kv" id="pc-backup" aria-label="Nightly backup of the main PC"></div>
+  </section>
+  <div class="banner" id="banner"></div>
+
+  <section id="server-tiles" class="tiles" aria-label="Headline metrics">
+    <button class="tile" data-metric="cpu" aria-pressed="true">
+      <span class="label">CPU</span>
+      <span class="value" id="v-cpu">–</span>
+      <span class="meta" id="m-cpu">&nbsp;</span>
+      <svg id="s-cpu" aria-hidden="true"></svg>
+    </button>
+    <button class="tile" data-metric="mem" aria-pressed="false">
+      <span class="label">Memory</span>
+      <span class="value" id="v-mem">–</span>
+      <span class="meta" id="m-mem">&nbsp;</span>
+      <svg id="s-mem" aria-hidden="true"></svg>
+    </button>
+    <button class="tile" data-metric="temp" aria-pressed="false">
+      <span class="label">CPU temperature</span>
+      <span class="value" id="v-temp">–</span>
+      <span class="meta" id="m-temp">&nbsp;</span>
+      <svg id="s-temp" aria-hidden="true"></svg>
+    </button>
+    <button class="tile" data-metric="net" aria-pressed="false">
+      <span class="label">Network</span>
+      <span class="value net-value" id="v-net">–</span>
+      <svg id="s-net" aria-hidden="true"></svg>
+    </button>
+  </section>
+
+  <section class="tiles" id="pc-tiles" aria-label="Main PC metrics" hidden>
+    <button class="tile" data-metric="cpu" aria-pressed="false">
+      <span class="label">CPU</span>
+      <span class="value" id="pc-cpu"></span>
+      <span class="meta" id="pm-cpu"></span>
+      <svg id="ps-cpu" aria-hidden="true"></svg>
+    </button>
+    <button class="tile" data-metric="gpu" aria-pressed="false">
+      <span class="label">GPU</span>
+      <span class="value" id="pc-gpu"></span>
+      <span class="meta" id="pm-gpu"></span>
+      <svg id="ps-gpu" aria-hidden="true"></svg>
+    </button>
+    <button class="tile" data-metric="mem" aria-pressed="false">
+      <span class="label">Memory</span>
+      <span class="value" id="pc-mem"></span>
+      <span class="meta" id="pm-mem"></span>
+      <svg id="ps-mem" aria-hidden="true"></svg>
+    </button>
+    <button class="tile" data-metric="temp" aria-pressed="false">
+      <span class="label">Temperature</span>
+      <span class="value" id="pc-temp"></span>
+      <span class="meta" id="pm-temp"></span>
+      <svg id="ps-temp" aria-hidden="true"></svg>
+    </button>
+    <button class="tile" data-metric="net" aria-pressed="false">
+      <span class="label">Network</span>
+      <span class="value net-value" id="pc-net"></span>
+      <svg id="ps-net" aria-hidden="true"></svg>
+    </button>
+  </section>
+  <section class="card" id="chart-card" aria-labelledby="chart-title">
+    <div class="card-head">
+      <h2 id="chart-title">CPU</h2>
+      <div class="seg" id="range-seg" role="group" aria-label="Time range">
+        <button data-range="900" aria-pressed="true">15m</button>
+        <button data-range="3600" aria-pressed="false">1h</button>
+      </div>
+    </div>
+    <div class="stats-row" id="chart-stats"></div>
+    <div class="legend" id="chart-legend" hidden>
+      <span><i style="background:var(--series-1)"></i>Download</span>
+      <span><i style="background:var(--series-2)"></i>Upload</span>
+    </div>
+    <div class="chart-wrap" id="chart-wrap">
+      <svg id="chart" role="img" aria-label="Chart"></svg>
+      <div class="tip" id="tip"></div>
+    </div>
+  </section>
+
+  <div id="pc-details" class="view" hidden>
+    <div class="grid2">
+      <section class="card">
+        <div class="card-head"><h2>CPU threads</h2><span class="muted" id="pc-frequency"></span></div>
+        <div id="pc-threads"></div>
+      </section>
+      <section class="card">
+        <div class="card-head"><h2>Load average</h2></div>
+        <div id="pc-load" class="kv"></div>
+        <div class="card-head"><h2>Disk activity</h2></div>
+        <div id="pc-io" class="kv"></div>
+      </section>
+    </div>
+    <section class="card" id="pc-graphics">
+      <div class="card-head"><h2>Graphics</h2></div>
+      <div class="kv" id="pc-gpu-info"></div>
+      <div class="rows" id="pc-vram" style="margin-top:12px"></div>
+    </section>
+    <section class="card">
+      <div class="card-head"><h2>Memory and storage</h2></div>
+      <div class="rows" id="pc-storage"></div>
+    </section>
+    <div class="grid2">
+      <section class="card">
+        <div class="card-head"><h2>Busiest programs</h2><span class="muted">100% = 1 core</span></div>
+        <div class="list" id="pc-busy"></div>
+      </section>
+      <section class="card">
+        <div class="card-head"><h2>Biggest programs</h2><span class="muted">RAM</span></div>
+        <div class="list" id="pc-big"></div>
+      </section>
+    </div>
+    <section class="card">
+      <div class="card-head"><h2>Interfaces</h2><span class="muted">↓ / ↑ per second</span></div>
+      <div class="list" id="pc-ifaces"></div>
+    </section>
+    <footer>Updates every 5 seconds · Programs every 15 seconds</footer>
+  </div>
+  <div class="view" id="server-content">
+  <section class="card" aria-labelledby="h-events">
+    <div class="card-head"><h2 id="h-events">Events</h2><span class="muted" id="events-sum"></span></div>
+    <div id="events"><div class="empty">Loading…</div></div>
+    <button class="more" id="events-more" hidden>Show more</button>
+    <p class="note" id="mail-status"></p>
+  </section>
+
+  <section class="card" aria-labelledby="h-temps">
+    <div class="card-head">
+      <h2 id="h-temps">Temp history</h2>
+      <div class="seg" id="temp-seg" role="group" aria-label="Temperature history range">
+        <button data-trange="86400" aria-pressed="true">24h</button>
+        <button data-trange="604800" aria-pressed="false">7d</button>
+        <button data-trange="2592000" aria-pressed="false">30d</button>
+        <button data-trange="31536000" aria-pressed="false">1y</button>
+      </div>
+    </div>
+    <div class="kv kv4" id="temp-summary"></div>
+    <div class="legend">
+      <span><i style="background:var(--series-1)"></i>Average</span>
+      <span><i class="band"></i>Min–max range</span>
+      <span><i class="mark"></i>Problem</span>
+    </div>
+    <div class="chart-wrap" id="temp-wrap">
+      <svg id="temp-chart" role="img" aria-label="Temperature history"></svg>
+      <div class="tip" id="temp-tip"></div>
+    </div>
+    <p class="note" id="temp-note"></p>
+  </section>
+
+  <div class="grid2">
+    <section class="card" aria-labelledby="h-cores">
+      <div class="card-head"><h2 id="h-cores">Cores</h2><span class="muted" id="procs"></span></div>
+      <div class="rows" id="cores"></div>
+    </section>
+    <section class="card" aria-labelledby="h-load">
+      <div class="card-head"><h2 id="h-load">Load average</h2><span class="muted" id="ncores"></span></div>
+      <div class="kv" id="load"></div>
+      <div class="card-head" style="margin:14px 0 8px"><h2>Disk activity</h2></div>
+      <div class="kv" id="diskio" style="grid-template-columns:1fr 1fr"></div>
+    </section>
+  </div>
+
+  <div class="grid2">
+    <section class="card" aria-labelledby="h-topcpu">
+      <div class="card-head"><h2 id="h-topcpu">Busiest programs</h2><span class="muted">CPU · 100% = 1 core</span></div>
+      <div class="list" id="top-cpu"></div>
+    </section>
+    <section class="card" aria-labelledby="h-topmem">
+      <div class="card-head"><h2 id="h-topmem">Biggest programs</h2><span class="muted" id="proc-count"></span></div>
+      <div class="list" id="top-mem"></div>
+    </section>
+  </div>
+
+  <section class="card" aria-labelledby="h-storage">
+    <div class="card-head"><h2 id="h-storage">Memory and storage</h2></div>
+    <div class="rows" id="storage"></div>
+  </section>
+
+  <div class="grid2">
+    <section class="card" aria-labelledby="h-ifaces">
+      <div class="card-head"><h2 id="h-ifaces">Interfaces</h2><span class="muted">↓ / ↑ per second</span></div>
+      <div class="list" id="ifaces"></div>
+    </section>
+    <section class="card" aria-labelledby="h-units">
+      <div class="card-head"><h2 id="h-units">Services</h2><span class="muted" id="power"></span></div>
+      <div class="list" id="units"></div>
+    </section>
+  </div>
+
+  <footer id="footer">From node_exporter and /proc · refreshes every 5 s<br>
+    Raw data: <a href="/log/today.json">today's log</a> · <a href="/log/">all days</a> · <a href="/events.json">events</a></footer>
+  </div>
+</main>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const SVGNS = "http://www.w3.org/2000/svg";
+  const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+
+  let hist = [];          // [t, cpu, mem, temp, rx, tx]
+  let now = null;
+  let lastT = 0;
+  let lastOk = 0;
+  let interval = 5;
+  let metric = "cpu";
+  let range = 900;
+  let hoverIdx = null;
+  let timer = null;
+  let lastMail = null;
+
+  const METRICS = {
+    cpu:  { title: "CPU usage", cols: [1], fixed: [0, 100], fmt: (v) => v.toFixed(0) + "%" },
+    mem:  { title: "Memory used", cols: [2], fixed: [0, 100], fmt: (v) => v.toFixed(0) + "%" },
+    temp: { title: "CPU temperature", cols: [3], fmt: (v) => v.toFixed(0) + "°C" },
+    net:  { title: "Network throughput", cols: [4, 5], names: ["Download", "Upload"], fmt: (v) => fmtRate(v) },
+  };
+  const SERIES_VARS = ["--series-1", "--series-2"];
+
+  function fmtBytes(n, digits) {
+    if (n == null || !isFinite(n)) return "–";
+    const u = ["B", "KB", "MB", "GB", "TB"];
+    let i = 0;
+    while (n >= 1000 && i < u.length - 1) { n /= 1000; i++; }
+    const d = digits != null ? digits : (n >= 100 || i === 0 ? 0 : 1);
+    return n.toFixed(d) + " " + u[i];
+  }
+  const fmtRate = (n) => fmtBytes(n) + "/s";
+  function fmtDur(s) {
+    s = Math.max(0, Math.floor(s));
+    const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60);
+    if (d) return `${d}d ${h}h`;
+    if (h) return `${h}h ${m}m`;
+    return `${m}m`;
+  }
+  const clock = (t) => new Date(t * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  const clockS = (t) => new Date(t * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  const level = (p) => p >= 90 ? "critical" : p >= 80 ? "serious" : p >= 65 ? "warning" : "good";
+  const tempLevel = (c) => c >= 90 ? "critical" : c >= 80 ? "serious" : c >= 70 ? "warning" : "good";
+
+  function el(tag, attrs, parent) {
+    const e = document.createElementNS(SVGNS, tag);
+    for (const k in attrs) e.setAttribute(k, attrs[k]);
+    if (parent) parent.appendChild(e);
+    return e;
+  }
+
+  // Build path segments, breaking on gaps and missing values.
+  function pathFor(points, col, x, y) {
+    let d = "", pen = false, prevT = null;
+    for (const p of points) {
+      const v = p[col];
+      const gap = prevT != null && p[0] - prevT > interval * 3;
+      if (v == null || gap) pen = false;
+      if (v != null) { d += (pen ? "L" : "M") + x(p[0]).toFixed(1) + " " + y(v).toFixed(1); pen = true; }
+      prevT = p[0];
+    }
+    return d;
+  }
+
+  function niceMax(v) {
+    if (v <= 0) return 1;
+    const e = Math.pow(10, Math.floor(Math.log10(v)));
+    for (const m of [1, 2, 2.5, 5, 10]) if (v <= m * e) return m * e;
+    return 10 * e;
+  }
+
+  function window_() {
+    const end = hist.length ? hist[hist.length - 1][0] : Date.now() / 1000;
+    return hist.filter((p) => p[0] >= end - range);
+  }
+
+  function sparkline(svg, cols, pts, key) {
+    svg.textContent = "";
+    const w = svg.clientWidth || 140, h = 34;
+    svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
+    if (pts.length < 2) return;
+    const t0 = pts[0][0], t1 = pts[pts.length - 1][0];
+    let lo = Infinity, hi = -Infinity;
+    for (const p of pts) for (const c of cols) if (p[c] != null) { lo = Math.min(lo, p[c]); hi = Math.max(hi, p[c]); }
+    if (key ? ["cpu", "gpu", "mem"].includes(key) : cols[0] === 1 || cols[0] === 2) { lo = 0; hi = 100; }
+    else if (key ? key === "net" : cols[0] === 4) { lo = 0; hi = Math.max(hi, 1); }
+    else { const pad = Math.max(2, (hi - lo) * 0.15); lo -= pad; hi += pad; }
+    const x = (t) => t1 === t0 ? w : (t - t0) / (t1 - t0) * w;
+    const y = (v) => h - 2 - (v - lo) / (hi - lo || 1) * (h - 4);
+    cols.forEach((c, i) => {
+      el("path", { d: pathFor(pts, c, x, y), fill: "none", stroke: `var(${SERIES_VARS[i]})`,
+        "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" }, svg);
+    });
+  }
+
+  function drawChart() {
+    const cfg = (pc ? PC_METRICS : METRICS)[metric];
+    const svg = $("chart");
+    svg.textContent = "";
+    const W = svg.clientWidth || 320, H = 190;
+    svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+    const pts = window_();
+    $("chart-title").textContent = cfg.title;
+    $("chart-legend").hidden = cfg.cols.length < 2;
+    if (cfg.names) cfg.names.forEach((name, i) => {
+      $("chart-legend").children[i].lastChild.textContent = name;
+    });
+
+    // summary
+    const stats = $("chart-stats");
+    stats.textContent = "";
+    cfg.cols.forEach((c, i) => {
+      const vals = pts.map((p) => p[c]).filter((v) => v != null);
+      if (!vals.length) return;
+      const avg = vals.reduce((a, b) => a + b, 0) / vals.length;
+      const peak = Math.max(...vals);
+      const s = document.createElement("span");
+      const prefix = cfg.names ? cfg.names[i] + " " : "";
+      s.append(prefix + "avg ");
+      const b1 = document.createElement("b"); b1.textContent = cfg.fmt(avg); s.append(b1);
+      s.append(" · peak ");
+      const b2 = document.createElement("b"); b2.textContent = cfg.fmt(peak); s.append(b2);
+      stats.append(s);
+    });
+
+    const padL = 44, padR = 8, padT = 10, padB = 22;
+    const iw = W - padL - padR, ih = H - padT - padB;
+    if (pts.length < 2) {
+      el("text", { x: W / 2, y: H / 2, "text-anchor": "middle" }, svg).textContent = "Collecting data…";
+      svg.setAttribute("aria-label", cfg.title + ": collecting data");
+      return;
+    }
+    const t1 = pts[pts.length - 1][0], t0 = t1 - range;
+    let lo, hi;
+    if (cfg.fixed) [lo, hi] = cfg.fixed;
+    else if (metric === "net") {
+      let m = 0;
+      for (const p of pts) for (const c of cfg.cols) if (p[c] != null) m = Math.max(m, p[c]);
+      lo = 0; hi = niceMax(m * 1.1 || 1000);
+    } else {
+      let a = Infinity, b = -Infinity;
+      for (const p of pts) for (const c of cfg.cols) if (p[c] != null) { a = Math.min(a, p[c]); b = Math.max(b, p[c]); }
+      if (!Number.isFinite(a)) { a = 0; b = 90; }
+      lo = Math.floor((a - 3) / 10) * 10; hi = Math.ceil((b + 3) / 10) * 10;
+      if (hi - lo < 20) hi = lo + 20;
+    }
+    const x = (t) => padL + (t - t0) / (t1 - t0) * iw;
+    const y = (v) => padT + ih - (v - lo) / (hi - lo) * ih;
+
+    // grid + y labels
+    for (let i = 0; i <= 4; i++) {
+      const v = lo + (hi - lo) * i / 4;
+      if (i % 2 === 1 && metric !== "cpu" && metric !== "mem") continue;
+      const yy = y(v);
+      el("line", { x1: padL, x2: W - padR, y1: yy, y2: yy, stroke: "var(--grid)", "stroke-width": 1 }, svg);
+      el("text", { x: padL - 6, y: yy + 4, "text-anchor": "end" }, svg).textContent = cfg.fmt(v).replace("/s", "");
+    }
+    // x labels
+    [[t0, "start"], [t0 + range / 2, "middle"], [t1, "end"]].forEach(([t, a]) => {
+      el("text", { x: x(t), y: H - 5, "text-anchor": a }, svg).textContent = clock(t);
+    });
+    // lines
+    cfg.cols.forEach((c, i) => {
+      el("path", { d: pathFor(pts, c, x, y), fill: "none", stroke: `var(${SERIES_VARS[i]})`,
+        "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" }, svg);
+    });
+    const latest = pts[pts.length - 1];
+    svg.setAttribute("aria-label", `${cfg.title}, last ${range / 60} minutes. Now ${cfg.cols.map((c) => latest[c] == null ? "unavailable" : cfg.fmt(latest[c])).join(" and ")}.`);
+
+    // crosshair
+    const tip = $("tip");
+    if (hoverIdx != null && pts[hoverIdx]) {
+      const p = pts[hoverIdx];
+      const cx = x(p[0]);
+      el("line", { x1: cx, x2: cx, y1: padT, y2: padT + ih, stroke: "var(--text-3)", "stroke-width": 1 }, svg);
+      cfg.cols.forEach((c, i) => {
+        if (p[c] == null) return;
+        el("circle", { cx, cy: y(p[c]), r: 4.5, fill: `var(${SERIES_VARS[i]})`, stroke: "var(--surface)", "stroke-width": 2 }, svg);
+      });
+      tip.textContent = "";
+      cfg.cols.forEach((c, i) => {
+        const row = document.createElement("div");
+        if (cfg.cols.length > 1) { const dot = document.createElement("i"); dot.style.background = `var(${SERIES_VARS[i]})`; row.append(dot); }
+        const b = document.createElement("b"); b.textContent = p[c] == null ? "–" : cfg.fmt(p[c]); row.append(b);
+        if (cfg.names) row.append(" " + cfg.names[i].toLowerCase());
+        tip.append(row);
+      });
+      const t = document.createElement("div"); t.className = "t"; t.textContent = clockS(p[0]); tip.append(t);
+      const rect = svg.getBoundingClientRect();
+      const px = cx / W * rect.width;
+      const half = tip.offsetWidth / 2 + 4;
+      tip.style.left = Math.min(Math.max(px, half), rect.width - half) + "px";
+      tip.style.top = "-6px";
+      tip.classList.add("show");
+    } else {
+      tip.classList.remove("show");
+    }
+  }
+
+  function onPointer(ev) {
+    const svg = $("chart");
+    const pts = window_();
+    if (pts.length < 2) return;
+    const rect = svg.getBoundingClientRect();
+    const W = svg.clientWidth || 320;
+    const mx = (ev.clientX - rect.left) / rect.width * W;
+    const padL = 44, padR = 8;
+    const t1 = pts[pts.length - 1][0], t0 = t1 - range;
+    const t = t0 + (mx - padL) / (W - padL - padR) * range;
+    let best = 0, bd = Infinity;
+    pts.forEach((p, i) => { const d = Math.abs(p[0] - t); if (d < bd) { bd = d; best = i; } });
+    hoverIdx = best;
+    drawChart();
+  }
+  const wrap = $("chart-wrap");
+  wrap.addEventListener("pointermove", onPointer);
+  wrap.addEventListener("pointerdown", onPointer);
+  wrap.addEventListener("pointerleave", () => { hoverIdx = null; drawChart(); });
+  wrap.addEventListener("pointercancel", () => { hoverIdx = null; drawChart(); });
+
+  function meterRow(parent, name, num, pct, lvl) {
+    const row = document.createElement("div"); row.className = "meter-row";
+    const n = document.createElement("span"); n.className = "name"; n.textContent = name;
+    const v = document.createElement("span"); v.className = "num"; v.textContent = num;
+    const m = document.createElement("div"); m.className = "meter " + (lvl || level(pct));
+    m.setAttribute("role", "meter"); m.setAttribute("aria-valuemin", "0"); m.setAttribute("aria-valuemax", "100");
+    m.setAttribute("aria-valuenow", String(Math.round(pct))); m.setAttribute("aria-label", name);
+    const f = document.createElement("span"); f.style.width = Math.min(100, Math.max(0, pct)) + "%";
+    m.append(f); row.append(n, v, m); parent.append(row);
+  }
+  function kv(parent, label, value) {
+    const d = document.createElement("div");
+    const s = document.createElement("span"); s.textContent = label;
+    const b = document.createElement("b"); b.textContent = value;
+    d.append(s, b); parent.append(d);
+  }
+  const ICON_OK = '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="currentColor" opacity=".18"/><path d="M4.8 8.2l2.1 2.1 4.3-4.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const ICON_BAD = '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="currentColor" opacity=".18"/><path d="M5.5 5.5l5 5M10.5 5.5l-5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
+  const ICON_OTHER = '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="currentColor" opacity=".18"/><circle cx="8" cy="8" r="2" fill="currentColor"/></svg>';
+
+  function procRow(parent, name, value) {
+    const it = document.createElement("div"); it.className = "item";
+    const c = document.createElement("code"); c.textContent = name; c.title = name;
+    const r = document.createElement("span"); r.className = "r";
+    const b = document.createElement("b"); b.textContent = value; r.append(b);
+    it.append(c, r); parent.append(it);
+  }
+
+  function render() {
+    if (!now) return;
+    if (pc) { if (fresh) renderPC(); return; }
+    $("host").textContent = "Server";
+    document.title = now.host + " stats";
+    $("uptime").textContent = "Up " + fmtDur(now.uptime) + " · " + now.cpu.cores.length + " cores · " + fmtBytes(now.mem.total, 1) + " RAM";
+
+    const pts = window_();
+    // tiles
+    $("v-cpu").innerHTML = ""; $("v-cpu").append(now.cpu.pct.toFixed(0)); { const s = document.createElement("small"); s.textContent = "%"; $("v-cpu").append(s); }
+    $("m-cpu").textContent = "Load " + now.cpu.load[0].toFixed(2) + (now.cpu.mhz ? " · " + (now.cpu.mhz / 1000).toFixed(1) + " GHz" : "");
+    $("v-mem").innerHTML = ""; $("v-mem").append(now.mem.pct.toFixed(0)); { const s = document.createElement("small"); s.textContent = "%"; $("v-mem").append(s); }
+    $("m-mem").textContent = fmtBytes(now.mem.total - now.mem.avail, 1) + " of " + fmtBytes(now.mem.total, 1);
+    $("v-temp").innerHTML = "";
+    if (now.cpu.temp != null) {
+      $("v-temp").append(now.cpu.temp.toFixed(0)); const s = document.createElement("small"); s.textContent = "°C"; $("v-temp").append(s);
+      const lvl = tempLevel(now.cpu.temp);
+      $("m-temp").textContent = lvl === "good" ? "Normal" : lvl === "warning" ? "Warm" : lvl === "serious" ? "Hot" : "Very hot";
+    } else { $("v-temp").textContent = "–"; $("m-temp").textContent = "No sensor"; }
+    const nv = $("v-net"); nv.textContent = "";
+    [["↓", now.net.rx], ["↑", now.net.tx]].forEach(([a, v], i) => {
+      const line = document.createElement("div");
+      const ar = document.createElement("span"); ar.className = "arrow"; ar.textContent = a; ar.style.color = `var(${SERIES_VARS[i]})`;
+      line.append(ar, fmtRate(v)); nv.append(line);
+    });
+    sparkline($("s-cpu"), [1], pts);
+    sparkline($("s-mem"), [2], pts);
+    sparkline($("s-temp"), [3], pts);
+    sparkline($("s-net"), [4, 5], pts);
+
+    drawChart();
+
+    // cores
+    const cores = $("cores"); cores.textContent = "";
+    now.cpu.cores.forEach((p, i) => meterRow(cores, "Core " + i, p.toFixed(0) + "%", p));
+    $("procs").textContent = now.procs.running + " running" + (now.procs.blocked ? ", " + now.procs.blocked + " blocked" : "");
+
+    const load = $("load"); load.textContent = "";
+    ["1 min", "5 min", "15 min"].forEach((l, i) => kv(load, l, now.cpu.load[i].toFixed(2)));
+    $("ncores").textContent = "of " + now.cpu.cores.length + " cores";
+    const dio = $("diskio"); dio.textContent = "";
+    kv(dio, "Read", fmtRate(now.disk.r)); kv(dio, "Write", fmtRate(now.disk.w));
+
+    // storage
+    const st = $("storage"); st.textContent = "";
+    meterRow(st, "RAM", fmtBytes(now.mem.total - now.mem.avail, 1) + " of " + fmtBytes(now.mem.total, 1), now.mem.pct);
+    if (now.mem.swap_total > 0) {
+      const sp = 100 * now.mem.swap_used / now.mem.swap_total;
+      meterRow(st, "Swap", fmtBytes(now.mem.swap_used, 1) + " of " + fmtBytes(now.mem.swap_total, 1), sp);
+    }
+    now.disk.fs.forEach((f) => meterRow(st, "Disk " + f.mount, fmtBytes(f.avail, 0) + " free of " + fmtBytes(f.size, 0), f.pct));
+
+    // interfaces
+    const ifs = $("ifaces"); ifs.textContent = "";
+    now.net.ifaces.forEach((n) => {
+      const it = document.createElement("div"); it.className = "item";
+      const l = document.createElement("span"); const c = document.createElement("code"); c.textContent = n.name; l.append(c);
+      if (n.virtual) { const m = document.createElement("span"); m.className = "muted"; m.textContent = "  vpn"; l.append(m); }
+      const wf = now.net.wifi;
+      if (wf && wf.iface === n.name) {
+        const m = document.createElement("span"); m.className = "muted";
+        m.textContent = wf.dbm == null ? "  Wi-Fi down" : "  Wi-Fi " + wf.dbm.toFixed(0) + " dBm" + (wf.dbm <= -75 ? " (weak)" : wf.dbm <= -67 ? " (fair)" : " (good)");
+        l.append(m);
+      }
+      const r = document.createElement("span"); r.className = "r";
+      r.textContent = "↓ " + fmtRate(n.rx) + " · ↑ " + fmtRate(n.tx);
+      it.append(l, r); ifs.append(it);
+    });
+
+    // email alerts
+    const ms = $("mail-status"), mail = lastMail;
+    if (mail) {
+      ms.textContent = "";
+      const b = document.createElement("b");
+      if (!mail.configured) { ms.append("Email alerts: "); b.textContent = "not set up"; ms.append(b); }
+      else if (mail.last_error) {
+        ms.append("Email alerts: "); const f = document.createElement("span"); f.className = "flag";
+        f.textContent = "can't send right now"; ms.append(f, (mail.queued ? ` · ${mail.queued} waiting, will retry` : ""));
+      } else {
+        ms.append("Email alerts: "); b.textContent = "on"; ms.append(b);
+        ms.append(mail.last_sent ? " · last sent " + evWhen(mail.last_sent) : " · nothing sent yet");
+        if (mail.queued) ms.append(` · ${mail.queued} waiting`);
+      }
+    }
+
+    // processes
+    const tc = $("top-cpu"); tc.textContent = "";
+    const pr = now.procs || {};
+    (pr.top_cpu || []).slice(0, 5).forEach(([n, pct]) => procRow(tc, n, pct.toFixed(pct < 10 ? 1 : 0) + "%"));
+    if (!(pr.top_cpu || []).length) { const e = document.createElement("div"); e.className = "empty"; e.textContent = "Measuring…"; tc.append(e); }
+    const tm = $("top-mem"); tm.textContent = "";
+    (pr.top_mem || []).slice(0, 5).forEach(([n, b]) => procRow(tm, n, fmtBytes(b)));
+    $("proc-count").textContent = (pr.count || 0) + " processes" + (pr.zombies ? " · " + pr.zombies + " zombie" : "");
+
+    // services
+    const us = $("units"); us.textContent = "";
+    now.units.forEach((u) => {
+      const it = document.createElement("div"); it.className = "item";
+      const l = document.createElement("code"); l.textContent = u.name;
+      const s = document.createElement("span");
+      const kind = u.state === "active" ? "good" : (u.state === "failed" || u.state === "inactive") ? "bad" : "other";
+      s.className = "status " + kind; s.innerHTML = kind === "good" ? ICON_OK : kind === "bad" ? ICON_BAD : ICON_OTHER;
+      s.append(u.state === "active" ? "Running" : u.state.charAt(0).toUpperCase() + u.state.slice(1));
+      it.append(l, s); us.append(it);
+    });
+    $("power").textContent = now.power.mains === 1 ? "On mains power" : now.power.mains === 0 ? "On battery" : "";
+  }
+
+  function setLive(kind, text) {
+    $("live").className = "live " + kind;
+    $("live-text").textContent = text;
+  }
+
+  async function poll() {
+    const token = ++generation;
+    try {
+      const r = await fetch((pc ? "/api/pc/stats" : "/api/stats") + "?since=" + lastT,
+                            {cache: "no-store", signal: AbortSignal.timeout(4500)});
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      const d = await r.json();
+      if (token !== generation) return;
+      interval = d.interval || 5;
+      if (pc) {
+        fresh = d.fresh;
+        showPCStats(fresh);
+        if (!fresh) $("uptime").textContent = d.at ? "Last stats " + evWhen(d.at) : "Waiting for stats";
+      }
+      if (d.history.length) {
+        hist = hist.concat(d.history);
+        lastT = hist[hist.length - 1][0];
+        const cut = lastT - 3600;
+        while (hist.length && hist[0][0] < cut) hist.shift();
+      }
+      if (d.now) now = d.now;
+      if (d.mail) lastMail = d.mail;
+      lastOk = Date.now();
+      const b = $("banner");
+      if (d.error) { b.textContent = "Can't read node_exporter: " + d.error; b.classList.add("show"); }
+      else b.classList.remove("show");
+      render();
+    } catch (e) {
+      if (token !== generation) return;
+      lastOk = 0;
+      $("uptime").textContent = "Retrying…";
+    }
+    tick();
+  }
+  function tick() {
+    const offline = !lastOk || Date.now() - lastOk > 20000;
+    document.body.classList.toggle("offline", offline);
+    $("offline").hidden = !offline;
+    if (offline) setLive("down", "Offline");
+    else if (pc && !fresh) setLive("", "Paused");
+    else setLive("ok", "Live");
+  }
+  function start() {
+    if (!timer) { poll(); timer = setInterval(poll, interval * 1000); }
+    if (!pc && !tTimer) { loadTemps(); loadEvents(); tTimer = setInterval(() => { loadTemps(); loadEvents(); }, 60000); }
+  }
+  function stop() { clearInterval(timer); timer = null; clearInterval(tTimer); tTimer = null; }
+  document.addEventListener("visibilitychange", () => document.hidden ? stop() : start());
+  setInterval(tick, 5000);
+
+  document.querySelectorAll(".tile").forEach((t) => t.addEventListener("click", () => {
+    metric = t.dataset.metric; hoverIdx = null;
+    document.querySelectorAll(".tile").forEach((o) => o.setAttribute("aria-pressed", String(o === t)));
+    drawChart();
+  }));
+  document.querySelectorAll("#range-seg button").forEach((b) => b.addEventListener("click", () => {
+    range = +b.dataset.range; hoverIdx = null;
+    document.querySelectorAll("#range-seg button").forEach((o) => o.setAttribute("aria-pressed", String(o === b)));
+    render();
+  }));
+  let rz; window.addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => { render(); drawTemps(); }, 150); });
+
+  // ---- Events ----
+  const ICON_WARN = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.8l6.6 11.6H1.4z" fill="currentColor" opacity=".22" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M8 6v3.4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="8" cy="11.4" r=".9" fill="currentColor"/></svg>';
+  const LEVEL = { critical: ["Critical", ICON_BAD], warning: ["Warning", ICON_WARN], ok: ["Resolved", ICON_OK], info: ["Info", ICON_OTHER] };
+  let events = [], eventsOpen = false;
+  function evWhen(t) {
+    const d = new Date(t * 1000), today = new Date();
+    const y = new Date(); y.setDate(today.getDate() - 1);
+    const same = (a, b) => a.toDateString() === b.toDateString();
+    const day = same(d, today) ? "Today" : same(d, y) ? "Yesterday" : d.toLocaleDateString([], { month: "short", day: "numeric", year: d.getFullYear() === today.getFullYear() ? undefined : "numeric" });
+    return day + " " + clock(t);
+  }
+  async function loadEvents() {
+    try {
+      const r = await fetch("/api/events?limit=50", { cache: "no-store" });
+      if (!r.ok) return;
+      events = (await r.json()).events || [];
+      drawEvents();
+    } catch (e) { /* retried on the next tick */ }
+  }
+  function drawEvents() {
+    const box = $("events"); box.textContent = "";
+    const dayAgo = Date.now() / 1000 - 86400;
+    const recent = events.filter((e) => e.t >= dayAgo);
+    const crit = recent.filter((e) => e.level === "critical").length, warn = recent.filter((e) => e.level === "warning").length;
+    $("events-sum").textContent = crit || warn
+      ? [crit && crit + " critical", warn && warn + " warning" + (warn > 1 ? "s" : "")].filter(Boolean).join(", ") + " in 24 h"
+      : "No problems in 24 h";
+    if (!events.length) {
+      const e = document.createElement("div"); e.className = "empty";
+      e.textContent = "Nothing yet. Overheating, CPU throttling, low memory, a full disk, a stopped service, Wi-Fi drops and reboots will be listed here.";
+      box.append(e);
+    }
+    const shown = eventsOpen ? events : events.slice(0, 6);
+    shown.forEach((ev) => {
+      const [word, icon] = LEVEL[ev.level] || LEVEL.info;
+      const it = document.createElement("div"); it.className = "ev " + (LEVEL[ev.level] ? ev.level : "info");
+      const ic = document.createElement("span"); ic.innerHTML = icon;
+      const msg = document.createElement("div"); msg.className = "msg"; msg.textContent = ev.msg;
+      const when = document.createElement("div"); when.className = "when";
+      const lv = document.createElement("span"); lv.className = "lvl"; lv.textContent = word;
+      when.append(lv, " · " + evWhen(ev.t));
+      it.append(ic, msg, when); box.append(it);
+    });
+    const more = $("events-more");
+    more.hidden = events.length <= 6;
+    more.textContent = eventsOpen ? "Show less" : "Show " + (events.length - 6) + " more";
+  }
+  $("events-more").addEventListener("click", () => { eventsOpen = !eventsOpen; drawEvents(); });
+
+  // ---- Temperature history (stored on the server, one row per minute) ----
+  let trange = 86400, tdata = null, thover = null, tTimer = null;
+  const TP = { l: 40, r: 8, t: 10, b: 22 };
+  const fmtC = (v, d) => v == null ? "–" : v.toFixed(d == null ? 1 : d) + "°C";
+  const dayFmt = (t, o) => new Date(t * 1000).toLocaleDateString([], o);
+  function fmtMinutes(m) {
+    if (!m) return "None";
+    if (m < 60) return m + " min";
+    if (m < 1440) return (m / 60).toFixed(1) + " h";
+    return (m / 1440).toFixed(1) + " d";
+  }
+  function whenLabel(t, bucket) {
+    if (bucket >= 86400) return dayFmt(t, { weekday: "short", month: "short", day: "numeric" });
+    if (bucket >= 7200) return dayFmt(t, { month: "short", day: "numeric" }) + ", " + clock(t);
+    if (bucket >= 1800) return dayFmt(t, { weekday: "short" }) + " " + clock(t);
+    return clock(t) + "–" + clock(t + bucket);
+  }
+  function axisLabel(t) {
+    if (trange <= 86400) return clock(t);
+    if (trange <= 604800) return dayFmt(t, { weekday: "short", day: "numeric" });
+    return dayFmt(t, { month: "short", day: "numeric" });
+  }
+  async function loadTemps() {
+    try {
+      const r = await fetch("/api/temps?range=" + trange, { cache: "no-store" });
+      if (!r.ok) return;
+      tdata = await r.json();
+      drawTemps();
+    } catch (e) { /* retried on the next tick */ }
+  }
+  function drawTemps() {
+    if (!tdata) return;
+    const pts = tdata.points, s = tdata.summary, bucket = tdata.bucket;
+
+    const box = $("temp-summary"); box.textContent = "";
+    kv(box, "Idle baseline", fmtC(s.idle));
+    kv(box, "Average", fmtC(s.avg));
+    kv(box, "Peak", fmtC(s.max, 0));
+    kv(box, "Time ≥ 80°C", fmtMinutes(s.minutes_80));
+
+    const note = $("temp-note"); note.textContent = "";
+    const add = (txt, cls) => { const b = document.createElement(cls ? "span" : "b"); if (cls) b.className = cls; b.textContent = txt; note.append(b); };
+    if (tdata.recorded_since) {
+      note.append("Logging every " + Math.round(tdata.every / 60) + " min since ");
+      add(dayFmt(tdata.recorded_since, { month: "short", day: "numeric", year: "numeric" }) + ", " + clock(tdata.recorded_since));
+      if (s.peak_t) { note.append(" · peak at "); add(whenLabel(s.peak_t, 60).split("–")[0] + (trange > 86400 ? " " + dayFmt(s.peak_t, { month: "short", day: "numeric" }) : "")); }
+      note.append(". ");
+      const d = tdata.drift;
+      if (d) {
+        note.append("Idle baseline went from ");
+        add(fmtC(d.first_week)); note.append(" in the first week to "); add(fmtC(d.last_week));
+        note.append(" in the last 7 days (");
+        const txt = (d.delta >= 0 ? "+" : "") + d.delta.toFixed(1) + "°C";
+        if (d.delta >= 5) { add(txt, "flag"); note.append("). That's a real rise: worth cleaning the fan."); }
+        else { add(txt); note.append(")."); }
+      } else {
+        note.append("A long-term idle trend appears after 2 weeks of data.");
+      }
+    } else {
+      note.textContent = "No data yet. The first minute is recorded shortly.";
+    }
+
+    const svg = $("temp-chart"); svg.textContent = "";
+    const W = svg.clientWidth || 320, H = 190;
+    svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+    if (pts.length < 2) {
+      el("text", { x: W / 2, y: H / 2, "text-anchor": "middle" }, svg).textContent = "Collecting data… one entry is saved every " + Math.round(tdata.every / 60) + " min";
+      $("temp-tip").classList.remove("show");
+      return;
+    }
+    const t1 = Date.now() / 1000, t0 = Math.max(t1 - trange, pts[0][0]);
+    let a = Infinity, b = -Infinity;
+    for (const p of pts) { if (p[1] != null) a = Math.min(a, p[1]); if (p[3] != null) b = Math.max(b, p[3]); }
+    let lo = Math.floor((a - 3) / 10) * 10, hi = Math.ceil((b + 3) / 10) * 10;
+    if (hi - lo < 20) hi = lo + 20;
+    const step = hi - lo > 40 ? 20 : 10;
+    const iw = W - TP.l - TP.r, ih = H - TP.t - TP.b;
+    const x = (t) => TP.l + (t - t0) / (t1 - t0 || 1) * iw;
+    const y = (v) => TP.t + ih - (v - lo) / (hi - lo) * ih;
+    const mid = (p) => Math.min(p[0] + bucket / 2, t1);
+
+    for (let v = lo; v <= hi; v += step) {
+      el("line", { x1: TP.l, x2: W - TP.r, y1: y(v), y2: y(v), stroke: "var(--grid)", "stroke-width": 1 }, svg);
+      el("text", { x: TP.l - 6, y: y(v) + 4, "text-anchor": "end" }, svg).textContent = v + "°";
+    }
+    [[t0, "start"], [(t0 + t1) / 2, "middle"], [t1, "end"]].forEach(([t, an]) => {
+      el("text", { x: x(t), y: H - 5, "text-anchor": an }, svg).textContent = axisLabel(t);
+    });
+
+    const segs = []; let cur = [];
+    for (const p of pts) {
+      if (cur.length && p[0] - cur[cur.length - 1][0] > bucket * 1.5) { segs.push(cur); cur = []; }
+      cur.push(p);
+    }
+    if (cur.length) segs.push(cur);
+    for (const sg of segs) {
+      if (sg.length === 1) {
+        const p = sg[0];
+        el("line", { x1: x(mid(p)), x2: x(mid(p)), y1: y(p[3]), y2: y(p[1]), stroke: "var(--series-1)", "stroke-opacity": .3, "stroke-width": 4, "stroke-linecap": "round" }, svg);
+        el("circle", { cx: x(mid(p)), cy: y(p[2]), r: 2.5, fill: "var(--series-1)" }, svg);
+        continue;
+      }
+      let band = "";
+      sg.forEach((p, i) => { band += (i ? "L" : "M") + x(mid(p)).toFixed(1) + " " + y(p[3]).toFixed(1); });
+      for (let i = sg.length - 1; i >= 0; i--) band += "L" + x(mid(sg[i])).toFixed(1) + " " + y(sg[i][1]).toFixed(1);
+      el("path", { d: band + "Z", fill: "var(--series-1)", "fill-opacity": .18, stroke: "none" }, svg);
+      let line = "";
+      sg.forEach((p, i) => { line += (i ? "L" : "M") + x(mid(p)).toFixed(1) + " " + y(p[2]).toFixed(1); });
+      el("path", { d: line, fill: "none", stroke: "var(--series-1)", "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" }, svg);
+    }
+    pts.forEach((p) => {
+      if (!p[7] || !p[7].length) return;
+      el("circle", { cx: x(mid(p)), cy: TP.t + 3, r: 3.5, fill: "var(--serious)", stroke: "var(--surface)", "stroke-width": 1.5 }, svg);
+    });
+    svg.setAttribute("aria-label", `CPU temperature history. Average ${fmtC(s.avg)}, idle baseline ${fmtC(s.idle)}, peak ${fmtC(s.max, 0)}.`);
+
+    const tip = $("temp-tip");
+    if (thover != null && pts[thover]) {
+      const p = pts[thover], cx = x(mid(p));
+      el("line", { x1: cx, x2: cx, y1: TP.t, y2: TP.t + ih, stroke: "var(--text-3)", "stroke-width": 1 }, svg);
+      el("circle", { cx, cy: y(p[2]), r: 4.5, fill: "var(--series-1)", stroke: "var(--surface)", "stroke-width": 2 }, svg);
+      tip.textContent = "";
+      const r1 = document.createElement("div"); const bb = document.createElement("b"); bb.textContent = fmtC(p[2]); r1.append(bb, " average"); tip.append(r1);
+      const r2 = document.createElement("div"); r2.textContent = "Range " + p[1].toFixed(0) + "–" + fmtC(p[3], 0); tip.append(r2);
+      if (p[4] != null) { const r3 = document.createElement("div"); r3.textContent = "Idle " + fmtC(p[4]); tip.append(r3); }
+      if (p[6]) { const r5 = document.createElement("div"); r5.textContent = "Busiest: " + p[6]; tip.append(r5); }
+      if (p[7] && p[7].length) {
+        const r6 = document.createElement("div"); r6.style.fontWeight = "600";
+        r6.textContent = "⚠ " + p[7].map((f) => (tdata.flag_words || {})[f] || f).join(", "); tip.append(r6);
+      }
+      const r4 = document.createElement("div"); r4.className = "t"; r4.textContent = whenLabel(p[0], bucket); tip.append(r4);
+      const rect = svg.getBoundingClientRect();
+      const px = cx / W * rect.width, half = tip.offsetWidth / 2 + 4;
+      tip.style.left = Math.min(Math.max(px, half), rect.width - half) + "px";
+      tip.style.top = "-6px";
+      tip.classList.add("show");
+    } else tip.classList.remove("show");
+  }
+  function onTempPointer(ev) {
+    if (!tdata || tdata.points.length < 2) return;
+    const svg = $("temp-chart"), rect = svg.getBoundingClientRect(), W = svg.clientWidth || 320;
+    const pts = tdata.points, bucket = tdata.bucket;
+    const t1 = Date.now() / 1000, t0 = Math.max(t1 - trange, pts[0][0]);
+    const t = t0 + (((ev.clientX - rect.left) / rect.width * W) - TP.l) / (W - TP.l - TP.r) * (t1 - t0);
+    let best = 0, bd = Infinity;
+    pts.forEach((p, i) => { const d = Math.abs(Math.min(p[0] + bucket / 2, t1) - t); if (d < bd) { bd = d; best = i; } });
+    thover = best; drawTemps();
+  }
+  const twrap = $("temp-wrap");
+  twrap.addEventListener("pointermove", onTempPointer);
+  twrap.addEventListener("pointerdown", onTempPointer);
+  twrap.addEventListener("pointerleave", () => { thover = null; drawTemps(); });
+  twrap.addEventListener("pointercancel", () => { thover = null; drawTemps(); });
+  document.querySelectorAll("#temp-seg button").forEach((b) => b.addEventListener("click", () => {
+    trange = +b.dataset.trange; thover = null;
+    document.querySelectorAll("#temp-seg button").forEach((o) => o.setAttribute("aria-pressed", String(o === b)));
+    loadTemps();
+  }));
+
+  const PC_METRICS = {
+    cpu: METRICS.cpu,
+    gpu: { ...METRICS.cpu, title: "GPU usage", cols: [2] },
+    mem: { ...METRICS.mem, cols: [3] },
+    temp: { ...METRICS.temp, title: "Temperature", cols: [4, 5], names: ["CPU", "GPU"] },
+    net: { ...METRICS.net, cols: [6, 7] },
+  };
+  function renderPC() {
+    const d = now, gpu = d.gpu;
+    $("uptime").textContent = "Up " + fmtDur(d.uptime) + " · " + d.threads.length + " threads";
+    const pts = window_();
+    const pair = (used, total) => fmtBytes(used) + " of " + fmtBytes(total);
+    const temp = t => t == null ? "–" : Math.round(t) + "°C";
+    const frequency = n => n ? (n / 1000).toFixed(2) + " GHz" : "–";
+    const tile = (key, value, meta) => {
+      $("pc-" + key).textContent = value;
+      $("pm-" + key).textContent = meta;
+      sparkline($("ps-" + key), PC_METRICS[key].cols, pts, key);
+    };
+    tile("cpu", Math.round(d.cpu) + "%", "Load " + d.load[0].toFixed(2));
+    tile("gpu", gpu.pct == null ? "–" : Math.round(gpu.pct) + "%",
+         gpu.watts == null ? "No power data" : gpu.watts.toFixed(1) + " W");
+    tile("mem", Math.round(d.ram[0] * 100 / d.ram[1]) + "%", pair(...d.ram));
+    tile("temp", temp(d.temp), "CPU · GPU " + temp(gpu.temp));
+    const net = $("pc-net");
+    net.replaceChildren();
+    for (const [arrow, value] of [["↓", d.rx], ["↑", d.tx]]) {
+      const line = document.createElement("span");
+      line.style.display = "block";
+      line.textContent = arrow + " " + fmtRate(value);
+      net.append(line);
+    }
+    sparkline($("ps-net"), [6, 7], pts, "net");
+    drawChart();
+
+    const reset = id => { const box = $("pc-" + id); box.replaceChildren(); return box; };
+    const grid = reset("threads");
+    $("pc-frequency").textContent = frequency(d.mhz) + " average";
+    d.threads.forEach((v, i) => {
+      const cell = document.createElement("div"), n = document.createElement("small");
+      n.textContent = "T" + i;
+      cell.append(n, Math.round(v) + "%");
+      cell.style.background = "color-mix(in srgb, var(--series-1) " + (5 + v * 0.4) + "%, var(--surface))";
+      grid.append(cell);
+    });
+    const load = reset("load"), io = reset("io");
+    ["1 min", "5 min", "15 min"].forEach((label, i) => kv(load, label, d.load[i].toFixed(2)));
+    kv(io, "Read", fmtRate(d.disk[0])); kv(io, "Write", fmtRate(d.disk[1]));
+    $("pc-graphics").hidden = !Object.keys(gpu).length;
+    const g = reset("gpu-info");
+    kv(g, "Temperature", temp(gpu.temp));
+    kv(g, "Power", gpu.watts == null ? "–" : gpu.watts.toFixed(1) + " W");
+    kv(g, "Clock", frequency(gpu.mhz));
+    const bar = (box, name, used, total) => {
+      if (total && used != null) meterRow(box, name, pair(used, total), 100 * used / total, "neutral");
+    };
+    bar(reset("vram"), "VRAM", gpu.used, gpu.total);
+    const storage = reset("storage");
+    bar(storage, "RAM", ...d.ram); bar(storage, "Swap", ...d.swap);
+    for (const disk of d.storage) bar(storage, ...disk);
+    const busy = reset("busy"), big = reset("big"), ifaces = reset("ifaces");
+    for (const [name, pct] of d.busy) procRow(busy, name, pct.toFixed(1) + "%");
+    for (const [name, bytes] of d.big) procRow(big, name, fmtBytes(bytes));
+    for (const [name, rx, tx, virtual] of d.interfaces)
+      procRow(ifaces, name + (virtual ? " (virtual)" : ""), "↓ " + fmtRate(rx) + " · ↑ " + fmtRate(tx));
+  }
+
+  let pc = false, generation = 0, fresh = false;
+  function showPCStats(visible) {
+    $("pc-tiles").hidden = $("pc-details").hidden = !visible;
+    $("chart-card").hidden = pc && !visible;
+  }
+  function changeView() {
+    let key = location.hash.slice(1);
+    if (!key) { try { key = localStorage.getItem("home-view"); } catch {} }
+    pc = key === "pc";
+    key = pc ? "pc" : "server";
+    try { localStorage.setItem("home-view", key); } catch {}
+    if (location.hash !== "#" + key) history.replaceState(null, "", "#" + key);
+    stop();
+    generation++;
+    metric = "cpu"; hoverIdx = null; hist = []; now = null; lastT = lastOk = 0; fresh = false;
+    document.body.classList.toggle("pc", pc);
+    $("pc-controls").hidden = !pc;
+    $("server-content").hidden = $("server-tiles").hidden = $("banner").hidden = pc;
+    showPCStats(false);
+    $("host").textContent = pc ? "Main PC" : "Server";
+    document.title = $("host").textContent + " · Home stats";
+    $("uptime").textContent = "Connecting…";
+    setLive("", "Connecting");
+    for (const b of document.querySelectorAll("#views button"))
+      b.setAttribute("aria-pressed", String(b.dataset.view === key));
+    for (const b of document.querySelectorAll(".tile"))
+      b.setAttribute("aria-pressed", String(b.dataset.metric === metric));
+    window.scrollTo(0, 0);
+    start();
+  }
+  for (const b of document.querySelectorAll("#views button"))
+    b.addEventListener("click", () => { location.hash = b.dataset.view; });
+  window.addEventListener("hashchange", changeView);
+  changeView();
+  if (window.isSecureContext && "serviceWorker" in navigator)
+    navigator.serviceWorker.register("/sw.js").catch(() => {});
+})();
+</script>
+
+<script>
+// Main PC card (served by mainpc.py): wake it, put it to sleep or shut it down, show its backup.
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const btn = $("pc-action"), offBtn = $("pc-off"), row = $("pc-actions"), msg = $("pc-msg"), pill = $("pc-state"), pillText = $("pc-state-text");
+  let st = null, timer = null, confirmKind = null, confirmUntil = 0, posting = false;
+
+  const ago = (s) => {
+    s = Math.max(0, s);
+    if (s < 3600) return Math.max(1, Math.round(s / 60)) + " min ago";
+    if (s < 172800) return Math.round(s / 3600) + " h ago";
+    return Math.round(s / 86400) + " days ago";
+  };
+  function size(n) {
+    if (n == null) return "–";
+    const u = ["B", "KB", "MB", "GB", "TB"]; let i = 0;
+    while (n >= 1000 && i < u.length - 1) { n /= 1000; i++; }
+    return n.toFixed(n >= 100 || i === 0 ? 0 : 1) + " " + u[i];
+  }
+
+  function render() {
+    if (!st) return;
+    const a = st.action, running = a && a.state === "running";
+    const recent = a && st.now - a.t < 600;
+    const BUSY = { wake: ["Waking…", "Waking"], sleep: ["Going to sleep…", "Going to sleep"],
+                   shutdown: ["Shutting down…", "Shutting down"] };
+    const confirming = (kind) => confirmKind === kind && Date.now() < confirmUntil;
+    let label, cls = "pc-action", disabled = false, pillCls = "pc-state", pillWord, two = false;
+    if (running) {
+      [label, pillWord] = BUSY[a.kind] || ["Working…", "Busy"];
+      pillCls += " busy"; disabled = true;
+    } else if (st.awake == null) {
+      label = "Checking…"; pillWord = "Checking"; disabled = true;
+    } else if (st.awake) {
+      pillWord = "Awake"; pillCls += " awake"; two = true;
+      if (confirming("sleep")) { label = "Tap again to sleep"; cls += " confirm"; }
+      else { label = "Put PC to sleep"; cls += " quiet"; }
+    } else {
+      label = "Wake PC"; pillWord = "Asleep or off";
+    }
+    btn.textContent = label; btn.className = cls; btn.disabled = disabled || posting;
+    row.className = "pc-actions" + (two ? " two" : ""); offBtn.hidden = !two;
+    if (two) {
+      const c = confirming("shutdown");
+      offBtn.textContent = c ? "Tap again to shut down" : "Shut down PC";
+      offBtn.className = "pc-action " + (c ? "confirm" : "quiet");
+      offBtn.disabled = posting;
+    }
+    pill.className = pillCls; pillText.textContent = pillWord;
+
+    let text = "", bad = false;
+    if (recent) { text = a.msg; bad = a.state === "failed"; }
+    else if (st.awake && st.sunshine) text = "Sunshine is ready for Moonlight.";
+    else if (st.awake) text = "Sunshine isn't answering, so Moonlight can't connect yet.";
+    else if (st.awake === false) text = "Wake works whether the PC is asleep or shut down.";
+    msg.textContent = text; msg.className = "pc-msg" + (bad ? " bad" : "");
+
+    const b = st.backup || {}, box = $("pc-backup");
+    box.textContent = "";
+    const add = (label, value) => {
+      const d = document.createElement("div");
+      const l = document.createElement("span"); l.textContent = label;
+      const v = document.createElement("b"); v.textContent = value;
+      d.append(l, v); box.appendChild(d);
+    };
+    add("Last backup", b.last ? ago(st.now - b.last) : (b.exists ? "Not yet" : "Not set up"));
+    add("Snapshots", b.count != null ? String(b.count) : "–");
+    add("Stored", size(b.size));
+    renderUps();
+  }
+
+  // UPS block: what the desktop's ups-push last sent (see ups.py on the server).
+  const dur = (s) => {
+    s = Math.max(0, Math.round(s));
+    if (s < 60) return s + " s";
+    if (s < 3600) return Math.floor(s / 60) + " min";
+    return Math.floor(s / 3600) + " h " + Math.floor(s % 3600 / 60) + " min";
+  };
+  function renderUps() {
+    const u = st.ups, box = $("ups");
+    if (!u) { box.hidden = true; return; }
+    box.hidden = false;
+    const flags = u.status || [];
+    const ob = u.seen && flags.includes("OB"), low = ob && flags.includes("LB");
+    let word, cls = "ups-state", note = "", noteBad = false;
+    if (!u.seen) {
+      word = "Waiting";
+      note = "The main PC reads the UPS over USB while awake. No reading yet.";
+    } else if (!u.fresh) {
+      word = "Readings paused";
+      const when = new Date((st.now - u.age) * 1000);
+      const at = (when.toDateString() === new Date().toDateString() ? "" : when.toLocaleDateString() + " ") +
+        when.toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"});
+      note = "The main PC reads the UPS over USB. " +
+        (st.awake === false ? "It’s asleep or off." : "It stopped sending readings.") + " Last seen " + at + ".";
+    } else if (u.error) {
+      word = "Can't read the UPS"; cls += " bad"; noteBad = true;
+      note = u.error + ". Check the UPS USB cable on the PC.";
+    } else if (low) {
+      word = "Battery low"; cls += " bad"; noteBad = true;
+      note = "The PC is shutting itself down to save your work.";
+    } else if (ob) {
+      word = "On battery"; cls += " warn";
+      note = "Both machines are on battery. If it doesn't come back, the PC shuts itself down when the battery runs low.";
+    } else if (flags.includes("OL")) {
+      word = "On mains power"; cls += " good";
+    } else {
+      word = flags.join(" ") || "Unknown";
+    }
+    if (u.seen && u.fresh && !u.error && flags.includes("RB")) { note = "The UPS says its battery needs replacing."; noteBad = true; }
+    $("ups-state").className = cls; $("ups-state-text").textContent = word;
+    $("ups-note").textContent = note; $("ups-note").className = "ups-note" + (noteBad ? " bad" : "");
+    $("ups-data").hidden = !u.seen || !u.fresh || !!u.error;
+    if ($("ups-data").hidden) return;
+
+    const bat = $("ups-battery"); bat.textContent = "";
+    const kvBox = $("ups-kv"); kvBox.textContent = "";
+    if (u.charge != null) {
+      const c = u.charge, lvl = c >= 50 ? "" : c >= 25 ? " warning" : " critical";
+      const row = document.createElement("div"); row.className = "meter-row";
+      const n = document.createElement("span"); n.className = "name"; n.textContent = "Battery";
+      const v = document.createElement("span"); v.className = "num";
+      v.textContent = Math.round(c) + "%" + (u.runtime != null ? " · about " + dur(u.runtime) + " left" : "");
+      const m = document.createElement("div"); m.className = "meter" + lvl;
+      m.setAttribute("role", "meter"); m.setAttribute("aria-valuemin", "0"); m.setAttribute("aria-valuemax", "100");
+      m.setAttribute("aria-valuenow", String(Math.round(c))); m.setAttribute("aria-label", "UPS battery");
+      const f = document.createElement("span"); f.style.width = Math.min(100, Math.max(0, c)) + "%";
+      m.append(f); row.append(n, v, m); bat.append(row);
+    }
+    const add = (label, value) => {
+      const d = document.createElement("div");
+      const l = document.createElement("span"); l.textContent = label;
+      const b = document.createElement("b"); b.textContent = value;
+      d.append(l, b); kvBox.append(d);
+    };
+    add("Total load", u.load != null ? Math.round(u.load) + "%" : "–");
+    if (ob && u.on_battery_since) add("On battery", dur(st.now - u.on_battery_since));
+    else add("Power in", u.input_v != null ? Math.round(u.input_v) + " V" : "–");
+    const lc = u.last_cut;
+    add("Power cut", lc && lc.end ? ago(st.now - lc.end) : "None yet");
+  }
+
+  async function load() {
+    try {
+      const r = await fetch("/api/pc", { cache: "no-store", signal: AbortSignal.timeout(4500) });
+      if (!r.ok) throw new Error();
+      st = await r.json(); render();
+    } catch {
+      st = null; confirmKind = null;
+      $("ups").hidden = true; btn.disabled = true; offBtn.hidden = true;
+      btn.textContent = "Unavailable"; pillText.textContent = "Offline";
+      msg.textContent = "Couldn’t read PC status.";
+      $("pc-backup").replaceChildren();
+    }
+    schedule();
+  }
+  function schedule() {
+    clearTimeout(timer);
+    if (document.hidden) return;
+    const busy = st && st.action && st.action.state === "running";
+    timer = setTimeout(load, busy ? 2000 : 5000);
+  }
+
+  async function send(what) {
+    let error = "";
+    posting = true; render();
+    try {
+      const r = await fetch("/api/pc/" + what, { method: "POST", headers: { "X-Stats-Page": "1" } });
+      if (r.status === 202 || r.status === 409) st = await r.json();
+      else error = "The server refused the request (HTTP " + r.status + ").";
+    } catch (e) {
+      error = "Couldn't reach the server. Check that this device is on the tailnet.";
+    }
+    posting = false; render(); schedule();
+    if (error) msg.textContent = error;
+  }
+
+  // Sleep and shut down each need a second tap within 4 s.
+  function ask(kind) {
+    if (confirmKind === kind && Date.now() < confirmUntil) { confirmKind = null; confirmUntil = 0; return send(kind); }
+    confirmKind = kind; confirmUntil = Date.now() + 4000; render();
+    setTimeout(render, 4100);
+  }
+  btn.addEventListener("click", () => {
+    if (!st || st.awake == null) return;
+    if (!st.awake) return send("wake");
+    ask("sleep");
+  });
+  offBtn.addEventListener("click", () => { if (st && st.awake) ask("shutdown"); });
+  window.addEventListener("hashchange", () => { confirmKind = null; render(); });
+  document.addEventListener("visibilitychange", () => document.hidden ? clearTimeout(timer) : load());
+  load();
+})();
+</script>
+</body>
+</html>

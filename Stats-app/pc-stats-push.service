@@ -1,0 +1,13 @@
+[Unit]
+Description=Send desktop stats to trucserver over Tailscale
+After=network-online.target
+
+[Service]
+ExecStart=%h/.local/bin/pc-stats-push
+Nice=10
+MemoryMax=48M
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=default.target

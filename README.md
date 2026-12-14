@@ -119,6 +119,7 @@ Caelestia picks colours from the wallpaper. These entries hook other apps into `
 | [Trucserver firewall](./Trucserver-firewall/) | Make a home server reachable only over Tailscale with one nftables table, and move SSH off the LAN without breaking sync jobs |
 | [Desktop backup](./Desktop-backup/) | Back up `$HOME` every day to a home server with restic, right before the PC idles into suspend, skipping what git ignores |
 | [Journal black box](./Journal-black-box/) | Stream the desktop's journal to the server so the last lines before a hard freeze survive |
+| [Home stats app](./Stats-app/) | Install a phone dashboard for the server, desktop and shared UPS over Tailscale |
 | [Main PC card](./Main-PC-card/) | Wake or sleep the PC from a phone and see its backup status, without opening a port on the PC |
 
 

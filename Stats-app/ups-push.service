@@ -1,0 +1,11 @@
+[Unit]
+Description=Send the Green Cell UPS status to trucserver's stats page (NUT, over Tailscale)
+After=network-online.target
+
+[Service]
+ExecStart=%h/.local/bin/ups-push
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=default.target

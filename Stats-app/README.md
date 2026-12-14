@@ -1,0 +1,84 @@
+# Home stats app
+
+## Start here
+
+Use this app to check a home server and a gaming PC from a phone over Tailscale. Both machines share a Green Cell UPS. The desktop reads it over USB, so the app pauses the readings while the desktop sleeps.
+
+1. Connect the phone to Tailscale.
+2. Open [Home stats](https://trucserver.taila3d69a.ts.net:8443/) in Chrome.
+3. Choose **Install app** in the menu. Some versions put it under **Add to Home screen**.
+
+On a desktop, open the same address in Helium or Brave and choose **Install** in the address bar or browser menu. The plain [HTTP page](http://100.100.80.93:9101/) still works for browsing. Use HTTPS for installation and offline startup.
+
+## What the tabs show
+
+The December 2026 update moved the PC controls into their own tab. The tabs sit at the bottom on phones and at the top on wider screens. Opening the app restores your last tab when browser storage is available. A bookmarked tab takes priority.
+
+| View | What to look for |
+|---|---|
+| [Server](https://trucserver.taila3d69a.ts.net:8443/#server) | Live stats, events, alerts, temperature history, processes, disks, network and services. Email links open this tab. |
+| [Main PC](https://trucserver.taila3d69a.ts.net:8443/#pc) | Wake, sleep, shut down, backup status and desktop stats. Tap a metric for a 15-minute or one-hour chart. The temperature chart includes both CPU and GPU. |
+| Shared UPS | Battery, estimated runtime, combined load, input voltage and last cut. Readings disappear after 45 seconds without a report or if NUT reports an error. |
+
+The desktop posts every five seconds and scans processes every 15 seconds. The GPU reader keeps one `nvidia-smi` process running. The network total counts physical devices only. Tailscale appears separately in the interface list. The disk list shows one mount per local device.
+
+After 20 seconds without a sample, PC charts disappear and the header shows the last sample time. The controls remain available while the server is reachable. The server holds up to 720 chart rows in memory. Restarting it clears PC history. PC measurements generate no warnings, events, emails or disk logs. Existing backup and power alerts still run.
+
+The service worker caches the page, manifest and icons. It always fetches API data from the network. If the server is unreachable, the app hides readings and controls and retries. Change the cache version in `sw.js` when updating the page.
+
+## Live paths and copies
+
+Prefer the live paths if these copies drift. The server files live under `~/.local/share/server-stats/` on trucserver.
+
+| Copy here | Live path or purpose |
+|---|---|
+| `index.html` | Server page, styles and JavaScript |
+| `statsd.patch` | Changes to the server's `statsd.py` against the December 14 backup. Apply once with `patch -p1 < statsd.patch` in a copy of that directory. |
+| `ups.py` | Shared UPS readings and existing power events |
+| `manifest.webmanifest`, `sw.js` | App shortcuts, install settings and offline startup |
+| `icon-192.png`, `icon-512.png`, `maskable.png`, `apple-touch-icon.png` | Install icons based on the original favicon |
+| `pc-stats-push`, `ups-push` | Desktop scripts in `~/.local/bin/` |
+| `pc-stats-push.service`, `ups-push.service` | Desktop units in `~/.config/systemd/user/` |
+
+## Check or restart
+
+On the desktop, check both senders and the command listener. A fresh sample should include 24 CPU threads on this PC.
+
+```sh
+systemctl --user status pc-stats-push ups-push pc-remote-agent
+systemctl --user restart pc-stats-push
+curl -fsS http://100.100.80.93:9101/api/pc/stats | jq '[.fresh, (.now.threads | length)]'
+curl -fsS https://trucserver.taila3d69a.ts.net:8443/api/pc | jq '{awake, agent, ups}'
+```
+
+On trucserver, keep the desktop agents on direct HTTP over Tailscale. The server checks the TCP peer for PC uploads and command polling. Proxied requests cannot act as the PC.
+
+```sh
+systemctl --user restart server-stats
+curl -fsS http://100.100.80.93:9101/healthz
+tailscale serve status
+# Restore only the stats mapping if missing
+tailscale serve --bg --https=8443 http://100.100.80.93:9101
+```
+
+## Roll back
+
+On the desktop, run `systemctl --user disable --now pc-stats-push`. Leave `ups-push` and `pc-remote-agent` running.
+
+On trucserver, restore the changed files without replacing logs, the mail queue or events. Remove only port 8443. T3 Code uses the default HTTPS port.
+
+```sh
+cd ~/.local/share/server-stats
+cp -p ../server-stats-backups/2026-12-14/{index.html,statsd.py,ups.py} .
+systemctl --user restart server-stats
+curl -fsS http://100.100.80.93:9101/healthz
+tailscale serve --https=8443 off
+tailscale serve status
+```
+
+After rollback, use the HTTP page and remove the installed app or clear site data for port 8443 to discard the cached page.
+
+## Related
+
+- [Main PC controls and backup](../Main-PC-card/)
+- [Tailnet firewall](../Trucserver-firewall/)

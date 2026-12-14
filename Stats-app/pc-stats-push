@@ -1,0 +1,179 @@
+#!/usr/bin/env python3
+"""Push a desktop snapshot over Tailscale. No listener or local history."""
+import glob
+import json
+import math
+import os
+import re
+import subprocess
+import threading
+import time
+import urllib.request
+
+URL = os.environ.get("PC_STATS_URL", "http://100.100.80.93:9101/api/pc/stats")
+TICKS = os.sysconf("SC_CLK_TCK")
+PAGE = os.sysconf("SC_PAGE_SIZE")
+GPU = (0, {})
+STORAGE = (0, [])
+
+
+def read(path):
+    with open(path, errors="replace") as f:
+        return f.read().strip()
+
+
+def gpu_loop():
+    global GPU
+    fields = "utilization.gpu,temperature.gpu,memory.used,memory.total,power.draw,clocks.gr"
+    while True:
+        try:
+            with subprocess.Popen(["nvidia-smi", "-i", "0", "--query-gpu=" + fields,
+                                   "--format=csv,noheader,nounits", "-l", "5"],
+                                  stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True) as proc:
+                for line in proc.stdout:
+                    values = {}
+                    for key, raw in zip(("pct", "temp", "used", "total", "watts", "mhz"), line.split(",")):
+                        try:
+                            n = float(raw)
+                        except ValueError:
+                            continue
+                        if math.isfinite(n):
+                            values[key] = n * 1048576 if key in ("used", "total") else n
+                    if values:
+                        GPU = time.monotonic(), values
+        except OSError:
+            pass
+        GPU = (0, {})
+        time.sleep(10)
+
+
+def storage_loop():
+    # Keep even a stalled local FUSE driver off the sampling path.
+    global STORAGE
+    while True:
+        mounts = {}
+        for line in read("/proc/self/mounts").splitlines():
+            device, path, fs = line.split()[:3]
+            if fs not in ("btrfs", "ext4", "xfs", "vfat", "ntfs3", "fuseblk"):
+                continue
+            if device.startswith("/dev/") and (device not in mounts or path == "/"):
+                mounts[device] = re.sub(r"\\([0-7]{3})", lambda m: chr(int(m[1], 8)), path)
+        rows = []
+        for path in sorted(mounts.values()):
+            try:
+                s = os.statvfs(path)
+            except OSError:
+                continue
+            rows.append([path, (s.f_blocks - s.f_bfree) * s.f_frsize, s.f_blocks * s.f_frsize])
+        STORAGE = time.monotonic(), rows
+        time.sleep(5)
+
+
+def temperature():
+    for path in glob.glob("/sys/class/hwmon/hwmon*"):
+        try:
+            if read(path + "/name") == "k10temp":
+                for label in glob.glob(path + "/temp*_label"):
+                    if read(label) == "Tctl":
+                        return round(int(read(label[:-5] + "input")) / 1000, 1)
+        except (OSError, ValueError):
+            continue
+
+
+def processes(prev, elapsed):
+    ticks, rows = {}, []
+    for pid in os.listdir("/proc"):
+        if not pid.isdigit():
+            continue
+        try:
+            cmd, _, stat = read("/proc/" + pid + "/stat").rpartition(")")
+            fields = stat.split()
+            rss = int(fields[21]) * PAGE
+            if not rss:
+                continue
+            key = (pid, fields[19])
+            ticks[key] = int(fields[11]) + int(fields[12])
+            delta = ticks[key] - prev.get(key, ticks[key])
+            rows.append([cmd.split("(", 1)[1][:48], round(delta * 100 / TICKS / elapsed, 1), rss])
+        except (OSError, ValueError, IndexError):
+            continue
+    return ticks, {k: [[r[0], r[i]] for r in sorted(rows, key=lambda x: -x[i])[:5]]
+                   for i, k in enumerate(("busy", "big"), 1)}
+
+
+def counters():
+    cpu, net, disk = {}, {}, {}
+    for line in read("/proc/stat").splitlines():
+        if not line.startswith("cpu"):
+            break
+        name, *raw = line.split()
+        ticks = list(map(int, raw[:8]))
+        cpu[name] = sum(ticks), sum(ticks[3:5])
+    for line in read("/proc/net/dev").splitlines()[2:]:
+        name, _, data = line.strip().partition(":")
+        if name.startswith("tailscale") or os.path.exists("/sys/class/net/" + name + "/device"):
+            fields = data.split()
+            net[name] = int(fields[0]), int(fields[8])
+    for line in read("/proc/diskstats").splitlines():
+        f = line.split()
+        if os.path.exists("/sys/block/" + f[2] + "/device"):
+            disk[f[2]] = int(f[5]) * 512, int(f[9]) * 512
+    return cpu, net, disk
+
+
+def rates(current, old, dt):
+    for name, pair in current.items():
+        yield name, [max(0, round((a - b) / dt)) for a, b in zip(pair, old.get(name, pair))]
+
+
+def sample(current, old, dt):
+    cpu, net, disk = current
+    usage = []
+    for name, (total, idle) in cpu.items():
+        t, i = old[0].get(name, (total, idle))
+        usage.append(round(100 * max(0, total - t - idle + i) / max(1, total - t), 1))
+    interfaces = [[name, *pair, name.startswith("tailscale")] for name, pair in rates(net, old[1], dt)]
+    io = [pair for _, pair in rates(disk, old[2], dt)]
+    mem = {f[0]: int(f[1])*1024 for f in map(str.split, read("/proc/meminfo").splitlines())}
+    clocks = [float(l.split(":")[1]) for l in read("/proc/cpuinfo").splitlines() if l.startswith("cpu MHz")]
+    now = time.monotonic()
+    return dict(cpu=usage[0], threads=usage[1:], load=list(os.getloadavg()), temp=temperature(),
+                mhz=round(sum(clocks)/len(clocks)) if clocks else None,
+                ram=[mem["MemTotal:"] - mem["MemAvailable:"], mem["MemTotal:"]],
+                swap=[mem["SwapTotal:"] - mem["SwapFree:"], mem["SwapTotal:"]],
+                gpu=GPU[1] if now - GPU[0] < 12 else {}, interfaces=interfaces,
+                rx=sum(row[1] for row in interfaces if not row[3]),
+                tx=sum(row[2] for row in interfaces if not row[3]),
+                disk=[sum(pair[i] for pair in io) for i in range(2)],
+                storage=STORAGE[1] if now - STORAGE[0] < 20 else [],
+                uptime=int(float(read("/proc/uptime").split()[0])))
+
+
+def main():
+    for loop in (gpu_loop, storage_loop):
+        threading.Thread(target=loop, daemon=True).start()
+    last = scanned = time.monotonic()
+    old = counters()
+    prev, top = processes({}, 1)
+    count = 0
+    while True:
+        time.sleep(max(0, last + 5 - time.monotonic()))
+        now = time.monotonic()
+        current = counters()
+        data = sample(current, old, now - last)
+        old, last = current, now
+        count += 1
+        if count % 3 == 0:
+            prev, top = processes(prev, now - scanned)
+            scanned = now
+        req = urllib.request.Request(URL, data=json.dumps({**data, **top}).encode(),
+                                     headers={"Content-Type": "application/json", "X-Stats-Page": "1"})
+        try:
+            with urllib.request.urlopen(req, timeout=4):
+                pass
+        except OSError:
+            pass
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,173 @@
+#!/usr/bin/env python3
+"""Send readings for the shared Green Cell UPS to trucserver every 5 to 15 seconds.
+
+The desktop reads NUT over USB. Both machines stay on battery during a cut.
+Keep power events in ~/.local/state/ups-push/state.json until the server
+accepts them, so a network outage does not lose them.
+"""
+import json
+import os
+import signal
+import subprocess
+import sys
+import time
+import urllib.request
+import uuid
+
+URL = os.environ.get("UPS_PUSH_URL", "http://100.100.80.93:9101/api/pc/ups")
+UPS = "greencell@localhost"
+STATE = os.environ.get("UPS_PUSH_STATE", os.path.expanduser("~/.local/state/ups-push/state.json"))
+POLL = 5            # s between UPS reads
+HEARTBEAT = 15      # s: push at least this often even when nothing changed
+NO_DATA_AFTER = 30  # s of failed reads before logging that the UPS is unreachable
+MAX_QUEUE = 200
+
+
+def fmt_dur(s):
+    s = int(s)
+    if s < 60:
+        return f"{s} s"
+    if s < 3600:
+        return f"{s // 60} min {s % 60} s" if s < 600 else f"{s // 60} min"
+    return f"{s // 3600} h {s % 3600 // 60} min"
+
+
+def clock(t):
+    return time.strftime("%H:%M", time.localtime(t))
+
+
+def read_ups():
+    try:
+        r = subprocess.run(["upsc", UPS], capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return None, str(e)
+    if r.returncode != 0:
+        return None, (r.stderr.strip() or "upsc failed").splitlines()[-1]
+    return dict(l.split(": ", 1) for l in r.stdout.splitlines() if ": " in l), None
+
+
+class Agent:
+    def __init__(self):
+        s = self._load()
+        self.queue = s.get("queue", [])
+        self.flags = set(s.get("flags", []))        # last ups.status tokens we saw
+        self.ob_since = s.get("ob_since")            # on battery since (persisted across reboots)
+        self.last_cut = s.get("last_cut")
+        self.vars, self.error = {}, None
+        self.fail_since, self.unreachable = None, False
+        self.last_push, self.dirty = 0.0, True
+        self.booting = True
+
+    @staticmethod
+    def _load():
+        try:
+            with open(STATE) as f:
+                return json.load(f)
+        except (OSError, ValueError):
+            return {}
+
+    def save(self):
+        os.makedirs(os.path.dirname(STATE), exist_ok=True)
+        tmp = STATE + ".tmp"
+        with open(tmp, "w") as f:
+            json.dump({"queue": self.queue, "flags": sorted(self.flags), "ob_since": self.ob_since,
+                       "last_cut": self.last_cut}, f)
+        os.replace(tmp, STATE)
+
+    def event(self, level, msg, t=None):
+        t = int(t or time.time())
+        self.queue.append({"id": uuid.uuid4().hex, "t": t, "level": level, "msg": msg})
+        del self.queue[:-MAX_QUEUE]
+        self.dirty = True
+        print(f"[{level}] {msg}", flush=True)
+        self.save()
+
+    def pct(self, key):
+        v = self.vars.get(key)
+        return f"{float(v):.0f}%" if v else "?"
+
+    def step(self, now):
+        vars_, err = read_ups()
+        if vars_ is None:
+            self.fail_since = self.fail_since or now
+            self.error = err
+            if not self.unreachable and now - self.fail_since >= NO_DATA_AFTER:
+                self.unreachable = True
+                self.event("warning", f"The main PC can't read its UPS ({err}). "
+                           "Check the UPS USB cable, then: systemctl status nut-driver@greencell")
+            return
+        if self.unreachable:
+            self.event("ok", f"The main PC can read its UPS again (lost for {fmt_dur(now - self.fail_since)}).")
+        self.fail_since, self.unreachable, self.error = None, False, None
+        self.vars = vars_
+        flags = set(vars_.get("ups.status", "").split())
+        if flags != self.flags:
+            self.dirty = True
+            self.transition(self.flags, flags, now)
+            self.flags = flags
+            self.save()
+        self.booting = False
+
+    def transition(self, old, new, now):
+        if "OB" in new and "OB" not in old:
+            self.ob_since = now
+            self.event("warning", f"Power cut at the main PC. It's running on its UPS "
+                       f"(battery {self.pct('battery.charge')}, load {self.pct('ups.load')}). "
+                       "It shuts itself down when the battery runs low.")
+        elif "OL" in new and "OB" in old:
+            start = self.ob_since or now
+            if self.booting:
+                msg = (f"Power is back and the main PC is on again. It went on battery at {clock(start)} "
+                       "and shut down before power returned.")
+            else:
+                msg = (f"Power is back at the main PC after {fmt_dur(now - start)} on battery "
+                       f"(battery now {self.pct('battery.charge')}).")
+            self.last_cut = {"start": start, "end": now}
+            self.ob_since = None
+            self.event("ok", msg)
+        if "LB" in new and "LB" not in old and "OB" in new:
+            self.event("critical", f"UPS battery low ({self.pct('battery.charge')}). "
+                       "The main PC is shutting itself down now.")
+        if "RB" in new and "RB" not in old:
+            self.event("warning", "The UPS reports that its battery needs replacing.")
+        if "OVER" in new and "OVER" not in old:
+            self.event("warning", f"The UPS is overloaded (load {self.pct('ups.load')}). "
+                       "Unplug something from its battery outlets.")
+
+    def push(self, now):
+        if not self.dirty and now - self.last_push < HEARTBEAT:
+            return
+        body = json.dumps({"vars": self.vars, "error": self.error, "events": self.queue[:100],
+                           "on_battery_since": self.ob_since, "last_cut": self.last_cut}).encode()
+        req = urllib.request.Request(URL, data=body, method="POST", headers={
+            "Content-Type": "application/json", "X-Stats-Page": "1"})
+        try:
+            with urllib.request.urlopen(req, timeout=8) as r:
+                done = set(json.load(r).get("accepted", []))
+        except (OSError, ValueError):
+            return                      # Retry next round.
+        self.last_push, self.dirty = now, False
+        if done:
+            self.queue = [e for e in self.queue if e["id"] not in done]
+            self.save()
+
+    def on_stop(self, *_):
+        # On battery and the whole system is stopping: upsmon (or a person) is shutting the PC down.
+        r = subprocess.run(["systemctl", "is-system-running"], capture_output=True, text=True)
+        if "OB" in self.flags and r.stdout.strip() == "stopping":
+            self.event("critical", f"The main PC shut down while on battery "
+                       f"(battery {self.pct('battery.charge')}, on battery since {clock(self.ob_since or time.time())}).")
+            self.push(time.time())
+        sys.exit(0)
+
+    def run(self):
+        signal.signal(signal.SIGTERM, self.on_stop)
+        while True:
+            now = time.time()
+            self.step(now)
+            self.push(now)
+            time.sleep(POLL)
+
+
+if __name__ == "__main__":
+    Agent().run()
