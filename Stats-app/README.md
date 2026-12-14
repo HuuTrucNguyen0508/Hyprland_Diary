@@ -10,6 +10,22 @@ Use this app to check a home server and a gaming PC from a phone over Tailscale.
 
 On a desktop, open the same address in Helium or Brave and choose **Install** in the address bar or browser menu. The plain [HTTP page](http://100.100.80.93:9101/) still works for browsing. Use HTTPS for installation and offline startup.
 
+## Android app
+
+The native **Home stats** app lives in `~/Documents/Code/Home-Stats-App` on the desktop. It opens the same dashboard in Android WebView. Unlike Chrome's **Install app**, it sizes the page to the space between the system bars and paints the gesture area with the page background. Long-press the icon for **Server** and **Main PC** shortcuts.
+
+If the page fails to load over HTTPS, the app tries `http://100.100.80.93:9101/` once. Both addresses need Tailscale. If both fail, tap **Retry** or reconnect to the network.
+
+Build and install the debug APK on the POCO F7 Ultra with wireless ADB connected.
+
+```sh
+cd "$HOME/Documents/Code/Home-Stats-App"
+export JAVA_HOME="$HOME/.jdks/temurin-17"
+export ANDROID_HOME="$HOME/Android/Sdk"
+./gradlew assembleDebug
+"$ANDROID_HOME/platform-tools/adb" -s 100.115.143.49:5555 install -r app/build/outputs/apk/debug/app-debug.apk
+```
+
 ## What the tabs show
 
 The December 2026 update moved the PC controls into their own tab. The tabs sit at the bottom on phones and at the top on wider screens. Opening the app restores your last tab when browser storage is available. A bookmarked tab takes priority.
