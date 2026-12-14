@@ -142,8 +142,8 @@ h1 { font-size: 22px; line-height: 1.2; margin: 0; font-weight: 650; letter-spac
 .kv span { display: block; font-size: 12px; color: var(--text-2); }
 .kv b { font-size: 17px; font-weight: 620; white-space: nowrap; }
 
-.list { display: grid; }
-.list .item { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 0; border-top: 1px solid var(--border); font-size: 14px; }
+.list { display: grid; grid-template-columns: minmax(0, 1fr); }
+.list .item { min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 0; border-top: 1px solid var(--border); font-size: 14px; }
 .list .item:first-child { border-top: 0; padding-top: 2px; }
 .list .item .r { color: var(--text-2); font-size: 13px; text-align: right; white-space: nowrap; }
 .status { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 550; }
@@ -266,17 +266,15 @@ footer a { display: inline-flex; align-items: center; justify-content: center; }
 #pc-threads { display: grid; gap: 5px; grid-template-columns: repeat(6, minmax(0,1fr)); }
 #pc-threads div { border-radius: 6px; text-align: center; padding: 5px 0; font-size: 13px; font-weight: 600; }
 #pc-threads small { font-size: 11px; display: block; color: var(--text-2); font-weight: 400; }
-#pc-details .meter > span, .pc-action.confirm { background: var(--series-1); }
+#pc-details .meter > span { background: var(--series-1); }
 #pc-details .name { overflow-wrap: anywhere; }
 #pc-details .card-head:not(:first-child) { margin-top: 14px; }
 #pc-io { grid-template-columns: 1fr 1fr; }
 .kv b { white-space: normal; overflow-wrap: anywhere; }
 body.pc { --series-2: #76899e; }
 body.pc .live:not(.ok) .dot { background: var(--text-3); }
-body.pc .ups { --warning: var(--series-1); --critical: var(--series-1); --critical-text: var(--text); }
-body.pc .ups-state .dot, .pc-state .dot { display: none; }
-body.pc .ups .meter > span { background: var(--series-1); }
-body.pc .ups-state.good, .pc-state.awake { color: var(--text-2); }
+.pc-state .dot { display: none; }
+.pc-state.awake { color: var(--text-2); }
 .offline #ups, .offline #pc-controls, .offline #server-content, .offline #server-tiles,
 .offline #pc-details, .offline #pc-tiles, .offline #chart-card { display: none; }
 #offline { color: var(--text-2); }
@@ -525,7 +523,7 @@ footer { color: var(--text-3); font-size: 12px; text-align: center; padding: 6px
   let hist = [];          // [t, cpu, mem, temp, rx, tx]
   let now = null;
   let lastT = 0;
-  let lastOk = 0;
+  let lastOk = 0, failed = false;   // failed: no successful poll yet and the last one failed
   let interval = 5;
   let metric = "cpu";
   let range = 900;
@@ -908,16 +906,17 @@ footer { color: var(--text-3); font-size: 12px; text-align: center; padding: 6px
       render();
     } catch (e) {
       if (token !== generation) return;
-      lastOk = 0;
+      if (!lastOk) failed = true;
       $("uptime").textContent = "Retrying…";
     }
     tick();
   }
   function tick() {
-    const offline = !lastOk || Date.now() - lastOk > 20000;
+    const offline = lastOk ? Date.now() - lastOk > 20000 : failed;
     document.body.classList.toggle("offline", offline);
     $("offline").hidden = !offline;
     if (offline) setLive("down", "Offline");
+    else if (!lastOk) setLive("", "Connecting…");
     else if (pc && !fresh) setLive("", "Paused");
     else setLive("ok", "Live");
   }
@@ -1230,7 +1229,7 @@ footer { color: var(--text-3); font-size: 12px; text-align: center; padding: 6px
     if (location.hash !== "#" + key) history.replaceState(null, "", "#" + key);
     stop();
     generation++;
-    metric = "cpu"; hoverIdx = null; hist = []; now = null; lastT = lastOk = 0; fresh = false;
+    metric = "cpu"; hoverIdx = null; hist = []; now = null; lastT = lastOk = 0; failed = fresh = false;
     document.body.classList.toggle("pc", pc);
     $("pc-controls").hidden = !pc;
     $("server-content").hidden = $("server-tiles").hidden = $("banner").hidden = pc;
